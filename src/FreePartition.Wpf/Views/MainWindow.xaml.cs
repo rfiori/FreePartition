@@ -10,6 +10,7 @@ using System.Windows.Media;
 using FreePartition.Core.Cloning;
 using FreePartition.Core.Disks;
 using FreePartition.Core.Operations;
+using FreePartition.Core.Recovery;
 using FreePartition.Core.Updates;
 using FreePartition.Core.Util;
 
@@ -663,7 +664,28 @@ public partial class MainWindow : Window
         menu.Opened += (_, _) =>
         {
             foreach (var (item, button) in mirrored)
+            {
                 item.IsEnabled = button.IsEnabled;
+                item.Visibility = button.Visibility;   // the recovery partition shows only its own operations
+            }
+
+            // A separator shows only between two visible groups.
+            Separator? pending = null;
+            bool seen = false;
+            foreach (var entry in menu.Items)
+            {
+                if (entry is Separator separator)
+                {
+                    separator.Visibility = Visibility.Collapsed;
+                    if (seen) pending ??= separator;
+                }
+                else if (entry is MenuItem { Visibility: Visibility.Visible })
+                {
+                    if (pending is not null) pending.Visibility = Visibility.Visible;
+                    pending = null;
+                    seen = true;
+                }
+            }
         };
         return menu;
     }
@@ -716,7 +738,39 @@ public partial class MainWindow : Window
         OpProperties.IsEnabled = Selected is { Unallocated: false };
         OpVerifyWipe.IsEnabled = hasLetter;
         OpClusterMap.IsEnabled = hasLetter;
+
+        // The Windows recovery partition is only changed through its own window: everything else is hidden for it.
+        bool recovery = Selected is { } selected && IsRecoveryPartition(selected);
+        OpMoveRecovery.IsEnabled = OpVerifyWinRe.IsEnabled = recovery;
+        Button[] recoveryOperations = [OpProperties, OpVerifyWinRe, OpMoveRecovery, OpCheck, OpDelete];
+        foreach (var button in OperationsPanel.Children.OfType<Button>())
+        {
+            bool onlyForRecovery = button == OpMoveRecovery || button == OpVerifyWinRe;
+            button.Visibility = (recovery ? recoveryOperations.Contains(button) : !onlyForRecovery)
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // A group title without a visible operation under it is hidden too.
+        TextBlock? title = null;
+        bool any = false;
+        foreach (var child in OperationsPanel.Children)
+        {
+            if (child is TextBlock group)
+            {
+                if (title is not null) title.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+                (title, any) = (group, false);
+            }
+            else if (child is Button { Visibility: Visibility.Visible })
+            {
+                any = true;
+            }
+        }
+        if (title is not null) title.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    /// <summary>A Windows recovery partition (GPT type DE94BBA4-…, or MBR type 0x27).</summary>
+    private static bool IsRecoveryPartition(PartitionRow row) =>
+        row is { Unallocated: false, Reserved: false, PartitionNumber: > 0 } && row.Details?.Contains("Recovery Partition") == true;
 
     /// <summary>
     /// Resize/Move partition: one dialog that shrinks, extends and moves the partition. Windows only resizes a
@@ -1331,10 +1385,89 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OpDelete_Click(object sender, RoutedEventArgs e) =>
+    private void OpDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected is { } row && IsRecoveryPartition(row))
+        {
+            DeleteRecoveryPartition(row);
+            return;
+        }
         AddPartitionOperation("Delete partition", [],
             (letter, target, _) => new DeletePartition(letter, target),
             "Deleting ERASES all data on the drive.", erases: true);
+    }
+
+    // ------------------------------------------------------------------ Windows recovery partition
+
+    private void OpVerifyWinRe_Click(object sender, RoutedEventArgs e) => OpenRecoveryWindow(RecoveryAction.Verify);
+
+    private void OpMoveRecovery_Click(object sender, RoutedEventArgs e) => OpenRecoveryWindow(RecoveryAction.Move);
+
+    /// <summary>Two confirmations, then the recovery window does the rest (Windows RE off, delete, Windows RE on from C:).</summary>
+    private void DeleteRecoveryPartition(PartitionRow row)
+    {
+        const string title = "Delete recovery partition";
+        var first = MessageBox.Show(this,
+            $"This is the Windows recovery partition (disk {row.DiskIndex}, partition {row.PartitionNumber}, {row.Capacity}). " +
+            "It holds Windows RE: \"Reset this PC\", Startup Repair, System Restore from the boot menu and the other repair options.\n\n" +
+            "If Windows RE is registered on it, FreePartition first turns Windows RE off (reagentc /disable, which copies its image " +
+            "to the Windows drive), deletes the partition and then turns Windows RE back on from the Windows drive. If that last " +
+            "step fails, the repair options stay off until it is turned on again.\n\nContinue?",
+            title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (first != MessageBoxResult.Yes) return;
+
+        var second = MessageBox.Show(this,
+            $"Confirm again: the recovery partition (disk {row.DiskIndex}, partition {row.PartitionNumber}, {row.Capacity}) and " +
+            "everything on it will be ERASED. This cannot be undone.\n\nDelete it?",
+            title, MessageBoxButton.YesNo, MessageBoxImage.Stop, MessageBoxResult.No);
+        if (second != MessageBoxResult.Yes) return;
+
+        OpenRecoveryWindow(RecoveryAction.Delete);
+    }
+
+    private void OpenRecoveryWindow(RecoveryAction action)
+    {
+        if (Selected is not { } row || !IsRecoveryPartition(row)) return;
+        string title = action switch
+        {
+            RecoveryAction.Move => "Move recovery partition",
+            RecoveryAction.Delete => "Delete recovery partition",
+            _ => "Verify Windows RE"
+        };
+        if (action != RecoveryAction.Verify && (RefuseOffline(row.DiskIndex, title) || !ClearQueueForRecovery(title))) return;
+
+        var target = new RecoveryTarget(row.DiskIndex, row.PartitionNumber, (long)row.Offset, (long)row.Size);
+        // 10% smaller than the main window, whatever its current size.
+        new RecoveryPartitionWindow(target, action, FreeRegionAround(row), ChkSimulation.IsChecked == true,
+            ConfirmControlledFolderAccessAsync, () => _ = LoadDisksAsync())
+        {
+            Owner = this, Width = ActualWidth * 0.9, Height = ActualHeight * 0.9
+        }.ShowDialog();
+    }
+
+    /// <summary>
+    /// The recovery partition is changed on its own, never in the same Apply as other operations: the pending ones are
+    /// listed and, with the user's yes, removed from the queue (none of them has touched the disk yet).
+    /// </summary>
+    private bool ClearQueueForRecovery(string title)
+    {
+        if (_operationsRunning)
+        {
+            MessageBox.Show(this, "Disk operations are running. Wait until they finish.", title, MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+        var pending = _queue.Pending;
+        if (pending.Count == 0) return true;
+
+        var answer = MessageBox.Show(this,
+            "The recovery partition is changed on its own, not together with other operations. These pending operations " +
+            "will be removed from the queue (none of them has been applied, so nothing on the disks changes):\n\n• " +
+            string.Join("\n• ", pending.Select(o => o.Description)) + "\n\nRemove them and continue?",
+            title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return false;
+        _queue.Clear();
+        return true;
+    }
 
     // ------------------------------------------------------------------ Wipe
 

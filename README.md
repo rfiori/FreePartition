@@ -44,13 +44,31 @@ Requires Windows 10 / 11 (64-bit). To copy Windows to another disk you also need
   same kind of zip you use, checks it against `SHA256SUMS.txt` and restarts the app. It never updates while operations
   are running or queued. Turn the startup check off, or check by hand, in the **Help** menu.
 
+## Screenshots
+
+<img src="docs/screenshots/main-window.webp" alt="FreePartition main window" width="100%">
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/create_partition.webp" alt="FreePartition Create Partition" width="100%"></td>
+    <td><img src="docs/screenshots/move_partition.webp" alt="FreePartition Move Partition" width="100%"></td>
+    <td><img src="docs/screenshots/resize_partition.webp" alt="FreePartition Resize Partition" width="100%"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/split_partiion.webp" alt="FreePartition Split Partition" width="100%"></td>
+    <td><img src="docs/screenshots/recover_delete_files.webp" alt="FreePartition Recover Delete files" width="100%"></td>
+    <td><img src="docs/screenshots/disk_health.webp" alt="FreePartition Disk Health" width="100%"></td>
+  </tr>
+</table>
+
 ## Table of contents
 
 - [Download](#download)
+- [Screenshots](#screenshots)
 - [File recovery](#file-recovery)
 - [What it does](#what-it-does)
 - [Clone Windows to another disk](#clone-windows-to-another-disk) (with a [step-by-step guide](docs/clone-windows/GUIDE.md))
-- [Screenshots](#screenshots)
+- [Windows recovery partition](#windows-recovery-partition)
 - [How to try it safely (test VHD)](#how-to-try-it-safely-test-vhd)
 - [How recovery works](#how-recovery-works)
 - [Safety](#safety)
@@ -96,6 +114,7 @@ Everything in the **Operations** panel (and the right-click menu, which mirrors 
 | --- | --- |
 | **Explore partition** | Opens the selected partition in Windows Explorer. |
 | **Properties** | Usage bar (used/free, and on a drive with Windows the estimated share of the operating system, programs and users) plus partition, NTFS volume and disk details. |
+| **Verify Windows RE** | Shown only for the Windows recovery partition. Checks its type and partition entry, where `reagentc /info` says Windows RE is, `ReAgent.xml`, and whether `Winre.wim` and `boot.sdi` are on it. Read-only (see [Windows recovery partition](#windows-recovery-partition)). |
 | **Verify wipe** | Reads a whole volume (also a RAW one) and checks that nothing is left after a wipe: counts the bytes that are not zero, shows where the first one is with a hex dump and names any NTFS / exFAT / FAT32 signature that survived. Verdict: all zeros, random-looking, residual data or inconclusive. |
 | **Cluster map** | Draws a whole volume (also a RAW one) as a grid. Each square is classified as zero, data or unreadable from three 4 KB samples; clicking a square shows its byte range, its NTFS clusters and a hex dump. |
 | **Recover files** | Looks for deleted files on the selected NTFS drive, or carves files by signature on FAT/exFAT and damaged NTFS, with preview and a thumbnail gallery (see [File recovery](#file-recovery)). Also works on partitions without a drive letter. |
@@ -113,6 +132,7 @@ Everything in the **Operations** panel (and the right-click menu, which mirrors 
 | Operation | What it does |
 | --- | --- |
 | **Resize/Move partition** | Extends, shrinks or moves the selected partition within the free space around it: drag the partition to move it, or drag its edges to resize it from either side (a move loses data if interrupted). |
+| **Move recovery partition** | Shown only for the Windows recovery partition, in place of Resize/Move. Moves it in its own window, turning Windows RE off and on around the move (see [Windows recovery partition](#windows-recovery-partition)). |
 | **Align partition** | Moves a partition that is not aligned to 4 KB to the nearest 1 MB boundary (data is lost if interrupted). |
 | **Clone partition** | Copies the selected partition, sector by sector, into unallocated space on the same or another disk, and adds it to that disk's partition table. The original is only read and is not changed. |
 | **Merge partitions** | Merges the selected partition into the one right before it; its files are kept in a folder. |
@@ -194,22 +214,54 @@ A single window guides you and shows each step with its status (*OK*, *Skipped* 
 - A GPT source needs the computer in UEFI mode, an MBR source in BIOS (legacy) mode.
 - To test the result, disconnect the old disk and start from the new one.
 
-## Screenshots
+## Windows recovery partition
 
-<img src="docs/screenshots/main-window.webp" alt="FreePartition main window" width="100%">
+The recovery partition holds **Windows RE**, the small Windows behind *Reset this PC*, Startup Repair and the other
+repair options. Windows remembers where it is (`ReAgent.xml` and the boot store), so moving its sectors is not enough:
+the registration must be updated too, or Windows RE may fail exactly when it is needed. FreePartition recognizes the
+partition by its type (GPT `DE94BBA4-06D1-4D40-A16A-BFD50179D6AC` or MBR `0x27`), not by its label, and for it shows
+only **Properties**, **Verify Windows RE**, **Move recovery partition**, **Check for errors** and **Delete partition**.
+These run in their own window, never in the queue: pending operations are listed and, with your confirmation, removed
+from the queue first. Simulation mode is respected.
 
-<table>
-  <tr>
-    <td><img src="docs/screenshots/create_partition.webp" alt="FreePartition Create Partition" width="100%"></td>
-    <td><img src="docs/screenshots/move_partition.webp" alt="FreePartition Move Partition" width="100%"></td>
-    <td><img src="docs/screenshots/resize_partition.webp" alt="FreePartition Resize Partition" width="100%"></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/split_partiion.webp" alt="FreePartition Split Partition" width="100%"></td>
-    <td><img src="docs/screenshots/recover_delete_files.webp" alt="FreePartition Recover Delete files" width="100%"></td>
-    <td><img src="docs/screenshots/disk_health.webp" alt="FreePartition Disk Health" width="100%"></td>
-  </tr>
-</table>
+**Move recovery partition** (*not tested on real hardware yet*)
+
+| Step | What happens |
+| --- | --- |
+| **Checks** | Partition type and entry, Windows RE location (`reagentc /info`), `ReAgent.xml`, `Winre.wim` and `boot.sdi`, room on the Windows drive for the copy of the image, BitLocker. Anything blocking is explained and nothing is done. |
+| **1. Save the settings** | `reagentc /info`, `ReAgent.xml`, `bcdedit /export` and the partition entry go to `Log\WinRE-<date>` next to the executable. |
+| **2. Turn off Windows RE** | `reagentc /disable`, which keeps a copy of the image on the Windows drive. If it fails, nothing else is done. |
+| **3. Temporary drive letter** | A hidden partition gets the first free letter of Q, P, O… D, then R… Z (the next one is tried if Windows refuses one). |
+| **4. Move** | The same sector copy as *Resize/Move*: only the start changes; size, type, GUID, attributes, file system and label stay. |
+| **5. Turn on Windows RE** | `reagentc /enable`, checked with `reagentc /info`; if it does not point to the moved partition, `reagentc /setreimage` is used. |
+| **6. Verify** | Partition entry, file system, label, location, image files, `dism /Get-WimInfo` and a read-only file system scan. |
+| **7. Remove the letter** | Also after a failure: a hidden partition ends hidden. |
+
+Windows RE is only turned off and on when it is registered on that partition. The result has two parts, the partition
+and Windows RE, and the second is never reported as done when it is not. If the copy fails, Windows RE is still turned
+back on from the image kept on the Windows drive. To test Windows RE for real afterwards, run `reagentc /boottore` as
+administrator and restart: the blue *Choose an option* screen should appear (click **Continue**).
+
+**Delete partition** on the recovery partition asks twice, then turns Windows RE off, deletes the partition and turns
+Windows RE back on from the Windows drive, so *Reset this PC* keeps working.
+
+If Windows RE was left off, open a Command Prompt as administrator:
+
+```
+reagentc /enable
+reagentc /info
+```
+
+If `reagentc /enable` says the image was not found, give the recovery partition a temporary letter in PowerShell as
+administrator, point Windows RE to it and remove the letter again. Replace `0` and `4` with the disk and partition
+numbers FreePartition shows:
+
+```
+Add-PartitionAccessPath -DiskNumber 0 -PartitionNumber 4 -AccessPath R:\
+reagentc /setreimage /path R:\Recovery\WindowsRE
+reagentc /enable
+Remove-PartitionAccessPath -DiskNumber 0 -PartitionNumber 4 -AccessPath R:\
+```
 
 ## How to try it safely (test VHD)
 
@@ -330,6 +382,9 @@ The guarantees the code is built around:
 - **Move / Align partition**: same disk only, MBR (without extended partitions) and GPT, destinations aligned to 4 KB, and
   the partition needs a drive letter. Align needs up to 1 MB of free space next to the partition. Boot-sector "hidden
   sectors" are not rewritten, so the app asks for confirmation on Boot, Active, Page File or Crash Dump partitions.
+- **Windows recovery partition**: moved only with **Move recovery partition**, to the start or the end of the free
+  space next to it, on GPT or MBR disks without extended partitions. The boot store entry of Windows RE is saved but
+  not compared after the move, and the final test (starting Windows RE) is left to you.
 - **Convert FAT32 ↔ NTFS**: NTFS → FAT32 copies the files to another drive, formats and copies them back (needs free
   space there, refuses volumes over 32 GB and files of 4 GB or more; FAT32 loses permissions, compression, encryption,
   streams and hard links). If the power fails after the format starts, the files are in

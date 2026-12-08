@@ -5,6 +5,18 @@ namespace FreePartition.Core.Disks;
 /// <summary>One used entry of a <see cref="DriveLayout"/>.</summary>
 public readonly record struct LayoutPartition(int Index, long Offset, long Length, int Number);
 
+/// <summary>A partition entry as the table stores it. GPT fills the GUIDs and attributes; MBR only the type byte.</summary>
+public readonly record struct PartitionIdentity(long Offset, long Length, Guid Type, Guid Id, ulong Attributes, byte MbrType)
+{
+    /// <summary>Same entry apart from the start: what a move must preserve.</summary>
+    public bool SameExceptOffset(PartitionIdentity other) =>
+        Length == other.Length && Type == other.Type && Id == other.Id && Attributes == other.Attributes && MbrType == other.MbrType;
+
+    public override string ToString() => Type == Guid.Empty
+        ? $"offset {Offset}, size {Length}, MBR type 0x{MbrType:X2}"
+        : $"offset {Offset}, size {Length}, type {Type}, GUID {Id}, attributes 0x{Attributes:X16}";
+}
+
 /// <summary>
 /// Parser and editor for the buffer of IOCTL_DISK_GET_DRIVE_LAYOUT_EX (DRIVE_LAYOUT_INFORMATION_EX), which is also
 /// what IOCTL_DISK_SET_DRIVE_LAYOUT_EX takes back. It works on plain bytes so it can be tested without a disk.
@@ -223,6 +235,22 @@ public sealed partial class DriveLayout
             BinaryPrimitives.WriteUInt32LittleEndian(entry[36..], (uint)Math.Min(offset / sectorSize, uint.MaxValue));   // HiddenSectors
         }
         return copy;
+    }
+
+    /// <summary>
+    /// What identifies a partition apart from its position: GPT type, unique GUID and attributes, or the MBR type byte.
+    /// A move must keep all of it; only the offset changes.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">There is no such partition.</exception>
+    public PartitionIdentity IdentityOf(int partitionNumber)
+    {
+        var current = Partitions.Cast<LayoutPartition?>().FirstOrDefault(p => p!.Value.Number == partitionNumber)
+                      ?? throw new InvalidOperationException($"Partition {partitionNumber} was not found on the disk.");
+        var entry = _data.AsSpan(HeaderSize + current.Index * EntrySize, EntrySize);
+        return IsGpt
+            ? new PartitionIdentity(current.Offset, current.Length, new Guid(entry.Slice(GptTypeOffset, 16)),
+                new Guid(entry.Slice(GptIdOffset, 16)), BinaryPrimitives.ReadUInt64LittleEndian(entry[64..]), 0)
+            : new PartitionIdentity(current.Offset, current.Length, Guid.Empty, Guid.Empty, 0, entry[32]);
     }
 
     /// <summary>A copy of the layout buffer with the start of one partition changed, ready for SET_DRIVE_LAYOUT_EX.</summary>

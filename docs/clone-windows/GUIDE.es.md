@@ -169,6 +169,9 @@ Si **Estado de Windows RE** es **Enabled** (Habilitado), está bien. Si es **Dis
 reagentc /enable
 ```
 
+También puede comprobarlo en FreePartition: seleccione la partición de recuperación y haga clic en **Verify Windows RE**
+(no cambia nada).
+
 Para probarlo: **Inicio > Inicio/apagado**, mantenga **Mayús** y haga clic en **Reiniciar**. Debe aparecer la pantalla
 azul *Elegir una opción* (haga clic en **Continuar** para volver a Windows). Si `reagentc /enable` falla, vea
 [La partición de recuperación se copió, pero no se registró](#la-partición-de-recuperación-se-copió-pero-no-se-registró).
@@ -177,21 +180,23 @@ azul *Elegir una opción* (haga clic en **Continuar** para volver a Windows). Si
 
 La partición de Windows mantiene su tamaño anterior; el resto del disco nuevo queda sin asignar (libre).
 
-Si el espacio libre está **justo después de C:**, basta con seleccionar C: en FreePartition, hacer clic en **Resize
+Haga esto en el Windows nuevo (no desde la memoria USB), con FreePartition de la
+[última versión](https://github.com/rfiori/FreePartition/releases/latest). Se abre en modo de simulación, que no cambia
+nada: antes, desmarque **Simulation (does not execute)**.
+
+Si el espacio libre está **justo después de C:**, basta con seleccionar C: en FreePartition, hacer clic en **Resize/Move
 partition**, hacer que ocupe el espacio libre y hacer clic en **Apply**.
 
 Si la **partición de recuperación está entre C: y el espacio libre** (el caso habitual), primero hay que moverla al final
-(*no probado*):
+(*aún no probado en hardware real*):
 
-1. Desactive la recuperación un momento (como administrador): `reagentc /disable`
-2. En FreePartition, seleccione la partición de recuperación y haga clic en **Show partition** (necesita una letra para
-   moverse).
-3. Haga clic en **Resize/Move partition** y muévala al final del disco.
-4. Seleccione C:, haga clic en **Resize/Move partition** y haga que ocupe el espacio libre.
-5. Haga clic en **Apply** y espere.
-6. Seleccione otra vez la partición de recuperación y haga clic en **Hide partition** (quita la letra), luego en
-   **Apply**.
-7. Vuelva a activar la recuperación: `reagentc /enable` y compruébelo con `reagentc /info` (paso 6.1).
+1. En FreePartition, seleccione la partición de recuperación y haga clic en **Move recovery partition**.
+2. Lea las comprobaciones, elija **End of the free space**, marque la confirmación, haga clic en **Move partition** y luego en **Yes**.
+   FreePartition desactiva Windows RE, mueve la partición (con una letra temporal si está oculta), vuelve a activar
+   Windows RE, comprueba el resultado y oculta la partición otra vez. No apague el equipo mientras tanto.
+3. Lea el resultado: indica por separado si la partición se movió y si Windows RE volvió a quedar activado. Después cierre esa ventana.
+4. Seleccione C:, haga clic en **Resize/Move partition**, haga que ocupe el espacio libre y haga clic en **Apply**.
+5. Compruebe la recuperación con `reagentc /info` (paso 6.1).
 
 ### 6.3 Vuelva a conectar el disco antiguo (opcional)
 

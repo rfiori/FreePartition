@@ -165,6 +165,8 @@ If **Windows RE status** is **Enabled**, it is fine. If it is **Disabled**, run:
 reagentc /enable
 ```
 
+You can also check it in FreePartition: select the recovery partition and click **Verify Windows RE** (it changes nothing).
+
 To test it: **Start > Power**, hold **Shift** and click **Restart**. The blue *Choose an option* screen must appear
 (click **Continue** to go back to Windows). If `reagentc /enable` fails, see
 [The recovery partition was not registered](#the-recovery-partition-was-copied-but-could-not-be-registered).
@@ -173,19 +175,23 @@ To test it: **Start > Power**, hold **Shift** and click **Restart**. The blue *C
 
 The Windows partition keeps its old size; the rest of the new disk is unallocated (free).
 
+Do this in the new Windows (not from the USB drive), with FreePartition from the
+[latest release](https://github.com/rfiori/FreePartition/releases/latest). It starts in simulation mode, which changes
+nothing: untick **Simulation (does not execute)** first.
+
 If the free space comes **right after C:**, just select C: in FreePartition, click **Resize/Move partition**, make it fill
 the free space and click **Apply**.
 
 If the **recovery partition sits between C: and the free space** (the usual case), it has to be moved to the end
-first (*not tested*):
+first (*not tested on real hardware yet*):
 
-1. Turn off the recovery for a moment (as administrator): `reagentc /disable`
-2. In FreePartition, select the recovery partition and click **Show partition** (it needs a letter to be moved).
-3. Click **Resize/Move partition** and move it to the end of the disk.
-4. Select C:, click **Resize/Move partition** and make it fill the free space.
-5. Click **Apply** and wait.
-6. Select the recovery partition again and click **Hide partition** (removes the letter), then **Apply**.
-7. Turn the recovery back on: `reagentc /enable`, then check it with `reagentc /info` (step 6.1).
+1. In FreePartition, select the recovery partition and click **Move recovery partition**.
+2. Read the checks, choose **End of the free space**, tick the confirmation, click **Move partition** and then **Yes**. FreePartition
+   turns Windows RE off, moves the partition (with a temporary drive letter if it is hidden), turns Windows RE back on,
+   checks the result and hides the partition again. Do not turn the computer off meanwhile.
+3. Read the result: it says separately whether the partition moved and whether Windows RE is on again. Then close that window.
+4. Select C:, click **Resize/Move partition**, make it fill the free space and click **Apply**.
+5. Check the recovery with `reagentc /info` (step 6.1).
 
 ### 6.3 Reconnect the old disk (optional)
 

@@ -508,6 +508,13 @@
                                 <TextBlock Text="Properties" />
                             </StackPanel>
                         </Button>
+                        <Button x:Name="OpVerifyWinRe" Style="{StaticResource OperationItem}" Click="OpVerifyWinRe_Click" Visibility="Collapsed"
+                                ToolTip="Check the recovery partition and the Windows RE settings (read-only)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE9D5;" Foreground="{StaticResource Accent}" />
+                                <TextBlock Text="Verify Windows RE" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="OpVerifyWipe" Style="{StaticResource OperationItem}" Click="OpVerifyWipe_Click"
                                 ToolTip="Read the whole volume (read-only) and check that nothing is left after a wipe">
                             <StackPanel Orientation="Horizontal">
@@ -552,6 +559,13 @@
                             </StackPanel>
                         </Button>
                         <TextBlock Text="SIZE AND POSITION" Style="{StaticResource GroupTitle}" />
+                        <Button x:Name="OpMoveRecovery" Style="{StaticResource OperationItem}" Click="OpMoveRecovery_Click" Visibility="Collapsed"
+                                ToolTip="Move the Windows recovery partition, turning Windows RE off and on around the move (data is lost if interrupted)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE7AD;" Foreground="{StaticResource Accent}" />
+                                <TextBlock Text="Move recovery partition" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="OpResize" Style="{StaticResource OperationItem}" Click="OpResizeMove_Click"
                                 ToolTip="Extend, shrink or move the selected partition within the free space around it (a move loses data if interrupted)">
                             <StackPanel Orientation="Horizontal">
