@@ -54,7 +54,8 @@ public sealed class RecoveryPartitionWorkflow(
     Func<int, DriveLayout>? loadLayout = null,
     Func<IReadOnlyCollection<char>>? usedLetters = null,
     string? backupRoot = null,
-    IOperationLog? fileLog = null)
+    IOperationLog? fileLog = null,
+    bool isWinPe = false)
 {
     public static readonly IReadOnlyList<string> MoveSteps =
     [
@@ -84,6 +85,14 @@ public sealed class RecoveryPartitionWorkflow(
 
     /// <summary>Assumed image size when it cannot be read (a Windows 11 Winre.wim is about 500–700 MB).</summary>
     private const long DefaultWimSize = 1L << 30;
+
+    /// <summary>
+    /// WinPE cannot update the registration of the installed Windows, and someone there may be repairing a Windows that
+    /// does not start, with Windows RE among the tools needed for that. So the partition is not moved or deleted.
+    /// </summary>
+    public const string WinPeMessage =
+        "The recovery partition cannot be moved or deleted from WinPE. Start Windows and use FreePartition there. " +
+        "If Windows does not start, leave this partition as it is: you may need it to repair Windows.";
 
     private const string ManualEnable =
         "Open a Command Prompt as administrator and run \"reagentc /enable\", then \"reagentc /info\" to check it.";
@@ -153,7 +162,11 @@ public sealed class RecoveryPartitionWorkflow(
         // Windows RE: is it registered on this partition?
         var location = probe.Location;
         bool here = location?.IsOn(target.DiskNumber, target.PartitionNumber) == true;
-        if (probe.ReagentMissing)
+        if (isWinPe)
+            Add("WinPE", action == RecoveryAction.Verify ? CheckLevel.Warning : CheckLevel.Blocked, action == RecoveryAction.Verify
+                ? "Running from WinPE: where the installed Windows has Windows RE registered cannot be checked here."
+                : WinPeMessage);
+        else if (probe.ReagentMissing)
             Add("Windows RE", action == RecoveryAction.Verify ? CheckLevel.Warning : CheckLevel.Blocked,
                 "reagentc.exe was not found, so Windows RE cannot be turned off and on again.");
         else if (here)

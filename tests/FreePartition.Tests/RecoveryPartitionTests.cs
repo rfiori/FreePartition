@@ -305,6 +305,20 @@ public class RecoveryPartitionTests
         Assert.Contains(preflight.Checks, c => c is { Title: "Space on the Windows drive", Level: CheckLevel.Blocked });
     }
 
+    [Theory]
+    [InlineData(RecoveryAction.Move, true)]
+    [InlineData(RecoveryAction.Delete, true)]
+    [InlineData(RecoveryAction.Verify, false)]
+    public async Task Check_InWinPe_OnlyAllowsVerifying(RecoveryAction action, bool blocked)
+    {
+        var windows = new FakeWindows();
+        var workflow = new RecoveryPartitionWorkflow(windows, loadLayout: _ => Layout(windows), isWinPe: true);
+        var preflight = await workflow.CheckAsync(Target, action, default);
+
+        Assert.Equal(blocked, preflight.Blocked);
+        Assert.Contains(preflight.Checks, c => c.Title == "WinPE");
+    }
+
     [Fact]
     public async Task Check_RefusesAPartitionThatMovedSinceTheListWasRead()
     {

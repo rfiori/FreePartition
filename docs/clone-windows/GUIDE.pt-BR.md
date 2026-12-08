@@ -169,6 +169,9 @@ Se **Status do Windows RE** for **Enabled** (Habilitado), está tudo certo. Se f
 reagentc /enable
 ```
 
+Você também pode conferir no FreePartition: selecione a partição de recuperação e clique em **Verify Windows RE** (não
+altera nada).
+
 Para testar: **Iniciar > Energia**, segure **Shift** e clique em **Reiniciar**. Deve aparecer a tela azul *Escolha uma
 opção* (clique em **Continuar** para voltar ao Windows). Se `reagentc /enable` falhar, veja
 [A partição de recuperação foi copiada, mas não registrada](#a-partição-de-recuperação-foi-copiada-mas-não-registrada).
@@ -177,6 +180,10 @@ opção* (clique em **Continuar** para voltar ao Windows). Se `reagentc /enable`
 
 A partição do Windows mantém o tamanho antigo; o resto do disco novo fica não alocado (livre).
 
+Faça isto no Windows novo (não pelo pendrive), com o FreePartition da
+[última versão](https://github.com/rfiori/FreePartition/releases/latest). Ele abre em modo de simulação, que não altera
+nada: antes, desmarque **Simulation (does not execute)**.
+
 Se o espaço livre vier **logo depois do C:**, basta selecionar o C: no FreePartition, clicar em **Resize/Move partition**,
 fazê-lo ocupar o espaço livre e clicar em **Apply**.
 
@@ -184,10 +191,10 @@ Se a **partição de recuperação estiver entre o C: e o espaço livre** (o cas
 (*ainda não testado em hardware real*):
 
 1. No FreePartition, selecione a partição de recuperação e clique em **Move recovery partition**.
-2. Leia as verificações, escolha **End of the free space**, marque a confirmação e clique em **Move partition**. O
+2. Leia as verificações, escolha **End of the free space**, marque a confirmação, clique em **Move partition** e depois em **Yes**. O
    FreePartition desliga o Windows RE, move a partição (com uma letra temporária, se ela estiver oculta), liga o Windows
    RE de novo, confere o resultado e oculta a partição outra vez. Não desligue o computador enquanto isso.
-3. Leia o resultado: ele diz separadamente se a partição foi movida e se o Windows RE voltou a ficar ligado.
+3. Leia o resultado: ele diz separadamente se a partição foi movida e se o Windows RE voltou a ficar ligado. Depois feche essa janela.
 4. Selecione o C:, clique em **Resize/Move partition**, faça-o ocupar o espaço livre e clique em **Apply**.
 5. Confira a recuperação com `reagentc /info` (passo 6.1).
 

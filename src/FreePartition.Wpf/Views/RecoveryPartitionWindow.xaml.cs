@@ -150,7 +150,7 @@ public partial class RecoveryPartitionWindow : Window
         ChecksList.ItemsSource = null;
         try
         {
-            var workflow = new RecoveryPartitionWorkflow(new PowerShellExecutor());
+            var workflow = new RecoveryPartitionWorkflow(new PowerShellExecutor(), isWinPe: WinPeDetector.IsWinPe());
             _preflight = await workflow.CheckAsync(_target, _action, CancellationToken.None);
             ChecksList.ItemsSource = _preflight.Checks.Select(c => new RecoveryCheckRow(c)).ToList();
             if (_action == RecoveryAction.Move) await FillDestinationsAsync();
