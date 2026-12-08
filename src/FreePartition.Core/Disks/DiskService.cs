@@ -206,7 +206,14 @@ public static class DiskService
                 _ => "Other Partition"
             };
         }
-        return mbrType is null ? null : "Primary Partition";
+        // MBR type 0x27: the Windows recovery partition (hidden NTFS) on BIOS disks.
+        return mbrType is null ? null : IsMbrRecovery(mbrType) ? "Recovery Partition" : "Primary Partition";
+    }
+
+    private static bool IsMbrRecovery(object mbrType)
+    {
+        try { return Convert.ToInt32(mbrType, System.Globalization.CultureInfo.InvariantCulture) == 0x27; }
+        catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException) { return false; }
     }
 
     /// <summary>

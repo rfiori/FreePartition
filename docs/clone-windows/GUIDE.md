@@ -177,15 +177,15 @@ If the free space comes **right after C:**, just select C: in FreePartition, cli
 the free space and click **Apply**.
 
 If the **recovery partition sits between C: and the free space** (the usual case), it has to be moved to the end
-first (*not tested*):
+first (*not tested on real hardware yet*):
 
-1. Turn off the recovery for a moment (as administrator): `reagentc /disable`
-2. In FreePartition, select the recovery partition and click **Show partition** (it needs a letter to be moved).
-3. Click **Resize/Move partition** and move it to the end of the disk.
-4. Select C:, click **Resize/Move partition** and make it fill the free space.
-5. Click **Apply** and wait.
-6. Select the recovery partition again and click **Hide partition** (removes the letter), then **Apply**.
-7. Turn the recovery back on: `reagentc /enable`, then check it with `reagentc /info` (step 6.1).
+1. In FreePartition, select the recovery partition and click **Move recovery partition**.
+2. Read the checks, choose **End of the free space**, tick the confirmation and click **Move partition**. FreePartition
+   turns Windows RE off, moves the partition (with a temporary drive letter if it is hidden), turns Windows RE back on,
+   checks the result and hides the partition again. Do not turn the computer off meanwhile.
+3. Read the result: it says separately whether the partition moved and whether Windows RE is on again.
+4. Select C:, click **Resize/Move partition**, make it fill the free space and click **Apply**.
+5. Check the recovery with `reagentc /info` (step 6.1).
 
 ### 6.3 Reconnect the old disk (optional)
 

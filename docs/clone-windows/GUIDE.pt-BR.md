@@ -181,16 +181,15 @@ Se o espaço livre vier **logo depois do C:**, basta selecionar o C: no FreePart
 fazê-lo ocupar o espaço livre e clicar em **Apply**.
 
 Se a **partição de recuperação estiver entre o C: e o espaço livre** (o caso comum), ela precisa ir para o fim antes
-(*não testado*):
+(*ainda não testado em hardware real*):
 
-1. Desligue a recuperação por um momento (como administrador): `reagentc /disable`
-2. No FreePartition, selecione a partição de recuperação e clique em **Show partition** (ela precisa de letra para ser
-   movida).
-3. Clique em **Resize/Move partition** e mova-a para o fim do disco.
-4. Selecione o C:, clique em **Resize/Move partition** e faça-o ocupar o espaço livre.
-5. Clique em **Apply** e aguarde.
-6. Selecione de novo a partição de recuperação e clique em **Hide partition** (remove a letra), depois em **Apply**.
-7. Ligue a recuperação de novo: `reagentc /enable` e confira com `reagentc /info` (passo 6.1).
+1. No FreePartition, selecione a partição de recuperação e clique em **Move recovery partition**.
+2. Leia as verificações, escolha **End of the free space**, marque a confirmação e clique em **Move partition**. O
+   FreePartition desliga o Windows RE, move a partição (com uma letra temporária, se ela estiver oculta), liga o Windows
+   RE de novo, confere o resultado e oculta a partição outra vez. Não desligue o computador enquanto isso.
+3. Leia o resultado: ele diz separadamente se a partição foi movida e se o Windows RE voltou a ficar ligado.
+4. Selecione o C:, clique em **Resize/Move partition**, faça-o ocupar o espaço livre e clique em **Apply**.
+5. Confira a recuperação com `reagentc /info` (passo 6.1).
 
 ### 6.3 Reconecte o disco antigo (opcional)
 
