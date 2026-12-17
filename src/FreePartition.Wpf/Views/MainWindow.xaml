@@ -353,6 +353,7 @@
                 </MenuItem>
                 <MenuItem x:Name="MenuUpdateOnStartup" Header="Check for updates on startup" IsCheckable="True"
                           Click="MenuUpdateOnStartup_Click" />
+                <MenuItem x:Name="MenuLanguage" Header="Language" />
                 <Separator />
                 <MenuItem Header="About" Click="MenuAbout_Click">
                     <MenuItem.Icon>

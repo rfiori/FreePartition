@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using FreePartition.Core.Localization;
 using FreePartition.Core.Ntfs;
 using FreePartition.Core.Util;
 
@@ -77,7 +78,7 @@ public sealed class TreeNode : INotifyPropertyChanged
             var node = new TreeNode(sub.Name, onFileChecked)
             {
                 SizeText = ByteFormatter.Format(sub.TotalSize),
-                ChanceText = $"{sub.TotalFiles:N0} file(s)",
+                ChanceText = Loc.T("{0:N0} file(s)", sub.TotalFiles),
                 Parent = parent,
                 _isExpanded = expandAll
             };

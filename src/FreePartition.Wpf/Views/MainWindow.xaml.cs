@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using FreePartition.Core.Cloning;
 using FreePartition.Core.Disks;
+using FreePartition.Core.Localization;
 using FreePartition.Core.Operations;
 using FreePartition.Core.Recovery;
 using FreePartition.Core.Updates;
@@ -40,7 +41,7 @@ public partial class MainWindow : Window
     private const ulong UnallocatedThreshold = 8UL * 1024 * 1024;
 
     // File system column of a partition that holds no volume Windows can read.
-    private const string UnknownFileSystem = "Unknown";
+    private static string UnknownFileSystem => Loc.T("Unknown");
 
     // Used-space bar of the disk map (the border adds 2 to this height).
     private const double UsageBarHeight = 15;
@@ -124,6 +125,7 @@ public partial class MainWindow : Window
         TxtVersion.Text = $"v{version}";
         _currentVersion = version;
         MenuUpdateOnStartup.IsChecked = _updateSettings.CheckOnStartup;
+        BuildLanguageMenu();
         BuildShareButtons();
     }
 
@@ -152,8 +154,8 @@ public partial class MainWindow : Window
 
     /// <summary>Why an update cannot start now: it restarts the app, so running or queued operations would be lost.</summary>
     private string? UpdateBlockReason() =>
-        _operationsRunning ? "Disk operations are running. Wait until they finish, then update."
-        : _queue.Pending.Count > 0 ? "There are pending operations and they would be lost when FreePartition restarts. Apply or undo them, then update."
+        _operationsRunning ? Loc.T("Disk operations are running. Wait until they finish, then update.")
+        : _queue.Pending.Count > 0 ? Loc.T("There are pending operations and they would be lost when FreePartition restarts. Apply or undo them, then update.")
         : null;
 
     /// <summary>Asks GitHub for the latest release. The startup check is silent unless there is something to offer.</summary>
@@ -162,7 +164,7 @@ public partial class MainWindow : Window
         if (_updateCheckRunning) return;
         if (_isWinPe)
         {
-            if (manual) MessageBox.Show(this, "Updates are not available in WinPE.", "Check for updates", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (manual) MessageBox.Show(this, Loc.T("Updates are not available in WinPE."), Loc.T("Check for updates"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -177,7 +179,7 @@ public partial class MainWindow : Window
 
             if (release is null)
             {
-                if (manual) MessageBox.Show(this, $"You have the latest version (v{_currentVersion}).", "Check for updates",
+                if (manual) MessageBox.Show(this, Loc.T("You have the latest version (v{0}).", _currentVersion), Loc.T("Check for updates"),
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
@@ -189,7 +191,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            if (manual) MessageBox.Show(this, $"Could not check for updates.\n\n{ex.Message}", "Check for updates",
+            if (manual) MessageBox.Show(this, Loc.T("Could not check for updates.\n\n{0}", ex.Message), Loc.T("Check for updates"),
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
@@ -199,13 +201,48 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Help > Language: Automatic (follow Windows), English and every file found in the Languages folder.</summary>
+    private void BuildLanguageMenu()
+    {
+        string current = string.IsNullOrWhiteSpace(_updateSettings.Language) ? "auto" : _updateSettings.Language;
+        void Add(string code, string name, bool translate)
+        {
+            var item = new MenuItem
+            {
+                Header = translate ? Loc.T(name) : name,
+                Tag = LocUi.NoLoc,
+                IsCheckable = true,
+                IsChecked = string.Equals(code, current, StringComparison.OrdinalIgnoreCase),
+            };
+            item.Click += (_, _) => ChangeLanguage(code);
+            MenuLanguage.Items.Add(item);
+        }
+
+        Add("auto", "Automatic (Windows language)", translate: true);
+        Add("en", "English", translate: false);
+        foreach (var language in Loc.Available())
+            if (!language.Code.Equals("en", StringComparison.OrdinalIgnoreCase)) Add(language.Code, language.Name, translate: false);
+    }
+
+    private void ChangeLanguage(string code)
+    {
+        _updateSettings.Language = code;
+        bool saved = _updateSettings.Save(UpdateSettings.DefaultPath);
+        MenuLanguage.Items.Clear();
+        BuildLanguageMenu();
+        MessageBox.Show(this,
+            saved ? Loc.T("The language will change the next time you start FreePartition.")
+                  : Loc.T("Could not save the setting. It applies only until you close FreePartition."),
+            Loc.T("Language"), MessageBoxButton.OK, saved ? MessageBoxImage.Information : MessageBoxImage.Warning);
+    }
+
     private async void MenuCheckUpdates_Click(object sender, RoutedEventArgs e) => await CheckForUpdateAsync(manual: true);
 
     private void MenuUpdateOnStartup_Click(object sender, RoutedEventArgs e)
     {
         _updateSettings.CheckOnStartup = MenuUpdateOnStartup.IsChecked;
         if (!_updateSettings.Save(UpdateSettings.DefaultPath))
-            MessageBox.Show(this, "Could not save the setting. It applies only until you close FreePartition.", "Updates",
+            MessageBox.Show(this, Loc.T("Could not save the setting. It applies only until you close FreePartition."), Loc.T("Updates"),
                 MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
@@ -219,7 +256,7 @@ public partial class MainWindow : Window
         try
         {
             BtnRefreshDisks.IsEnabled = false;
-            TxtDiskStatus.Text = "Reading disks...";
+            TxtDiskStatus.Text = Loc.T("Reading disks...");
 
             var disks = await Task.Run(() => DiskService.ListDisks());
             _disks = disks;
@@ -233,12 +270,12 @@ public partial class MainWindow : Window
             BuildMap(visuals);
             RefreshAvailableOperations();
 
-            TxtDiskStatus.Text = $"{disks.Count} disk(s), {rows.Count(r => !r.Unallocated)} partition(s).";
+            TxtDiskStatus.Text = Loc.T("{0} disk(s), {1} partition(s).", disks.Count, rows.Count(r => !r.Unallocated));
         }
         catch (Exception ex)
         {
-            TxtDiskStatus.Text = "Failed to read the disks.";
-            MessageBox.Show(this, ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            TxtDiskStatus.Text = Loc.T("Failed to read the disks.");
+            MessageBox.Show(this, ex.Message, Loc.T("Error"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -249,7 +286,7 @@ public partial class MainWindow : Window
 
     private DiskVisual BuildDisk(DiskInfo disk)
     {
-        string title = $"Disk {disk.Index} ({disk.PartitionStyle}) — {disk.Model}";
+        string title = Loc.T("Disk {0} ({1}) — {2}", disk.Index, disk.PartitionStyle, disk.Model);
         bool gpt = disk.PartitionStyle == "GPT";
         var rows = new List<PartitionRow>();
         var reserved = (disk.Reserved ?? []).Select(r => ReservedRow(title, disk.Index, r.Offset, r.Size)).ToList();
@@ -279,15 +316,15 @@ public partial class MainWindow : Window
             if (partition.Volumes.Count == 0)
             {
                 // No volume Windows can read (unformatted, ext4, locked BitLocker...): say so instead of looking empty.
-                rows.Add(new PartitionRow(title, $"Partition {partition.Index}", UnknownFileSystem, ByteFormatter.Format(partition.Size),
-                    "Unknown", "Unknown", state, type, null, null, partition.Size, 0, false, disk.Index, partition.Number, gpt,
+                rows.Add(new PartitionRow(title, Loc.T("Partition {0}", partition.Index), UnknownFileSystem, ByteFormatter.Format(partition.Size),
+                    Loc.T("Unknown"), Loc.T("Unknown"), state, type, null, null, partition.Size, 0, false, disk.Index, partition.Number, gpt,
                     Offset: partition.Offset, Details: partition.Details));
             }
 
             foreach (var volume in partition.Volumes)
             {
                 char? letter = volume.Letter.Length > 0 && char.IsLetter(volume.Letter[0]) ? char.ToUpperInvariant(volume.Letter[0]) : null;
-                string name = letter is null ? $"Partition {partition.Index}"
+                string name = letter is null ? Loc.T("Partition {0}", partition.Index)
                     : string.IsNullOrEmpty(volume.Label) ? $"{letter}:" : $"{letter}: {volume.Label}";
                 if (letter is null && !string.IsNullOrEmpty(volume.Label))
                     name += $" {volume.Label}";
@@ -318,12 +355,12 @@ public partial class MainWindow : Window
 
     /// <summary>The hidden MSR stretch: drawn on the map only, so no operation can pick it.</summary>
     private static PartitionRow ReservedRow(string disk, int diskIndex, ulong offset, ulong size) =>
-        new(disk, "MSR", "", ByteFormatter.Format(size), "", "", "", "Reserved", null, null, size, 0, false, diskIndex,
+        new(disk, "MSR", "", ByteFormatter.Format(size), "", "", "", Loc.T("Reserved"), null, null, size, 0, false, diskIndex,
             Offset: offset, Reserved: true);
 
     private static PartitionRow UnallocatedRow(string disk, int diskIndex, ulong offset, ulong size, bool uninitialized) =>
-        new(disk, "*", "Unallocated", ByteFormatter.Format(size), "0 B", ByteFormatter.Format(size),
-            "None", "", null, null, size, 0, true, diskIndex, Uninitialized: uninitialized, Offset: offset);
+        new(disk, "*", Loc.T("Unallocated"), ByteFormatter.Format(size), "0 B", ByteFormatter.Format(size),
+            Loc.T("None"), "", null, null, size, 0, true, diskIndex, Uninitialized: uninitialized, Offset: offset);
 
     /// <summary>"120 GB (33%)": the size followed by its share of the volume.</summary>
     private static string WithPercent(ulong bytes, ulong total) =>
@@ -332,16 +369,16 @@ public partial class MainWindow : Window
     /// <summary>Like Disk Management: "Healthy (Boot, Page File, Crash Dump, Basic Data Partition)".</summary>
     private static string StatusText(string? diskStatus, IReadOnlyList<string>? details)
     {
-        string health = string.Equals(diskStatus, "OK", StringComparison.OrdinalIgnoreCase) ? "Healthy" : diskStatus ?? "Unknown";
+        string health = string.Equals(diskStatus, "OK", StringComparison.OrdinalIgnoreCase) ? Loc.T("Healthy") : diskStatus ?? Loc.T("Unknown");
         return details is { Count: > 0 } ? $"{health} ({string.Join(", ", details)})" : health;
     }
 
     private static string TranslateType(string type, bool gpt)
     {
-        if (!gpt) return "Primary";
-        if (type.Contains("System", StringComparison.OrdinalIgnoreCase)) return "EFI";
-        if (type.Contains("Basic Data", StringComparison.OrdinalIgnoreCase)) return "Primary";
-        return "Other";
+        if (!gpt) return Loc.T("Primary");
+        if (type.Contains("System", StringComparison.OrdinalIgnoreCase)) return Loc.T("EFI");
+        if (type.Contains("Basic Data", StringComparison.OrdinalIgnoreCase)) return Loc.T("Primary");
+        return Loc.T("Other");
     }
 
     // ------------------------------------------------------------------ Graphical map
@@ -368,11 +405,11 @@ public partial class MainWindow : Window
             });
             header.Children.Add(new TextBlock
             {
-                Text = $"Disk {disk.Index}", FontWeight = FontWeights.Bold, Margin = new Thickness(5, 0, 0, 0),
+                Text = Loc.T("Disk {0}", disk.Index), FontWeight = FontWeights.Bold, Margin = new Thickness(5, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
             });
             label.Children.Add(header);
-            label.Children.Add(new TextBlock { Text = $"Basic {disk.Style}", FontSize = 11 });
+            label.Children.Add(new TextBlock { Text = Loc.T("Basic {0}", disk.Style), FontSize = 11 });
             label.Children.Add(new TextBlock { Text = ByteFormatter.Format(disk.Size), FontSize = 11 });
             if (disk.Offline)
                 label.Children.Add(OfflineBadge(disk.Index));
@@ -422,7 +459,7 @@ public partial class MainWindow : Window
         var legend = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 2, 0, 4) };
         foreach (var (text, brush) in new[]
                  {
-                     ("Primary", PrimaryFill), ("EFI / Other", OtherFill), ("Unallocated", UnallocatedFill)
+                     (Loc.T("Primary"), PrimaryFill), (Loc.T("EFI / Other"), OtherFill), (Loc.T("Unallocated"), UnallocatedFill)
                  })
         {
             legend.Children.Add(new Border
@@ -445,10 +482,10 @@ public partial class MainWindow : Window
         var badge = new StackPanel { Margin = new Thickness(0, 2, 0, 0) };
         badge.Children.Add(new TextBlock
         {
-            Text = "Offline", FontSize = 11, FontWeight = FontWeights.Bold, Foreground = OfflineText
+            Text = Loc.T("Offline"), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = OfflineText
         });
-        badge.Children.Add(DiskStateButton("Bring online", null,
-            $"Queue \"Bring disk {diskIndex} online\" (click Apply to run it). Windows then mounts its volumes again.",
+        badge.Children.Add(DiskStateButton(Loc.T("Bring online"), null,
+            Loc.T("Queue \"Bring disk {0} online\" (click Apply to run it). Windows then mounts its volumes again.", diskIndex),
             () => _queue.Pending.OfType<SetDiskOnline>().Any(o => o.DiskNumber == diskIndex),
             () => new SetDiskOnline(diskIndex)));
         return badge;
@@ -461,8 +498,8 @@ public partial class MainWindow : Window
     private Button TakeOfflineButton(DiskVisual disk)
     {
         var drives = disk.Rows.Select(r => r.Letter).OfType<char>().Distinct().ToArray();
-        return DiskStateButton("Take offline", TakeOfflineBackground,
-            $"Queue \"Take disk {disk.Index} offline\" (click Apply to run it). Windows unmounts its volumes until it is brought online again.",
+        return DiskStateButton(Loc.T("Take offline"), TakeOfflineBackground,
+            Loc.T("Queue \"Take disk {0} offline\" (click Apply to run it). Windows unmounts its volumes until it is brought online again.", disk.Index),
             () => _queue.Pending.OfType<SetDiskOffline>().Any(o => o.DiskNumber == disk.Index),
             () => new SetDiskOffline(disk.Index, drives));
     }
@@ -492,7 +529,7 @@ public partial class MainWindow : Window
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {
-                MessageBox.Show(this, ex.Message, "Invalid operation", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, ex.Message, Loc.T("Invalid operation"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         };
         return button;
@@ -522,11 +559,11 @@ public partial class MainWindow : Window
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(fraction, 0.0001), GridUnitType.Star) });
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(1 - fraction, 0.0001), GridUnitType.Star) });
             if (fraction > 0)
-                bar.Children.Add(new Border { Background = part.Type == "Primary" ? PrimaryFill : OtherFill });
+                bar.Children.Add(new Border { Background = part.Type == Loc.T("Primary") ? PrimaryFill : OtherFill });
             if (hasUsage)
             {
                 string percent = fraction.ToString("P0", CultureInfo.CurrentCulture);
-                usageTip = $"Used: {ByteFormatter.Format(part.UsedBytes)} ({percent})";
+                usageTip = Loc.T("Used: {0} ({1})", ByteFormatter.Format(part.UsedBytes), percent);
                 // Percentage in the middle of the bar: dark with a white outline, readable on the light track and on the fill.
                 var label = OutlinedText(percent);
                 Grid.SetColumnSpan(label, 2);
@@ -540,8 +577,8 @@ public partial class MainWindow : Window
         });
 
         // "C: System" in bold, then "200,08 GB NTFS".
-        string title = part.Reserved ? "Reserved (MSR)" : part.Unallocated ? "*" : part.Name;
-        string detail = part.Unallocated ? $"{part.Capacity} Unallocated"
+        string title = part.Reserved ? Loc.T("Reserved (MSR)") : part.Unallocated ? "*" : part.Name;
+        string detail = part.Unallocated ? Loc.T("{0} Unallocated", part.Capacity)
             : string.IsNullOrEmpty(part.FileSystem) ? part.Capacity : $"{part.Capacity} {part.FileSystem}";
         content.Children.Add(new TextBlock
         {
@@ -551,7 +588,7 @@ public partial class MainWindow : Window
         {
             Text = detail, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(2, 0, 2, 0)
         });
-        title = part.Unallocated ? "Unallocated" : string.IsNullOrEmpty(part.FileSystem) ? title : $"{title} ({part.FileSystem})";
+        title = part.Unallocated ? Loc.T("Unallocated") : string.IsNullOrEmpty(part.FileSystem) ? title : $"{title} ({part.FileSystem})";
         title += $"\n{part.Capacity}";
 
         string tooltip = usageTip is null ? title : $"{title}\n{usageTip}";
@@ -560,7 +597,7 @@ public partial class MainWindow : Window
         {
             content.Children.Add(new TextBlock
             {
-                Text = "⚠ Not aligned", TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 11, Foreground = Brushes.DarkOrange
+                Text = Loc.T("⚠ Not aligned"), TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 11, Foreground = Brushes.DarkOrange
             });
             tooltip += $"\n{PartitionAlignment.Describe(AlignmentStatus.Misaligned)}";
         }
@@ -573,7 +610,7 @@ public partial class MainWindow : Window
         };
         if (part.Reserved)
         {
-            box.ToolTip = "Microsoft Reserved Partition: space that Windows keeps for itself on GPT disks. It cannot be used.";
+            box.ToolTip = Loc.T("Microsoft Reserved Partition: space that Windows keeps for itself on GPT disks. It cannot be used.");
             return box;
         }
         box.Cursor = Cursors.Hand;
@@ -779,7 +816,7 @@ public partial class MainWindow : Window
     /// </summary>
     private async void OpResizeMove_Click(object sender, RoutedEventArgs e)
     {
-        const string title = "Resize/Move partition";
+        string title = Loc.T("Resize/Move partition");
         if (Selected is not { Unallocated: false, Letter: { } letter } row) return;
 
         // Room to extend = unallocated space right after the partition on the same disk.
@@ -814,7 +851,7 @@ public partial class MainWindow : Window
             var (layout, error) = await LoadLayoutAsync(row.DiskIndex);
             if (layout is null)
             {
-                moveBlocked = $"{error} It can still be resized at its end.";
+                moveBlocked = Loc.T("{0} It can still be resized at its end.", error);
             }
             else
             {
@@ -825,7 +862,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            moveBlocked += " It can still be resized at its end.";
+            moveBlocked += Loc.T(" It can still be resized at its end.");
         }
 
         var dialog = new ResizeMoveDialog(letter, start, size, regionStart, regionEnd, (long)min, (long)row.UsedBytes, moveBlocked)
@@ -914,17 +951,15 @@ public partial class MainWindow : Window
         if (free < needed)
         {
             MessageBox.Show(this,
-                $"The files of {source}: ({ByteFormatter.Format(row.UsedBytes)}) do not fit in {target}:. " +
-                $"{target}: needs {ByteFormatter.Format(needed)} free (5% plus 64 MB of slack) but has {ByteFormatter.Format(free)}.\n\n" +
-                $"Free up space on {target}: or on {source}: and try again.",
-                "Merge partitions", MessageBoxButton.OK, MessageBoxImage.Information);
+                Loc.T("The files of {0}: ({1}) do not fit in {2}:. {2}: needs {3} free (5% plus 64 MB of slack) but has {4}.\n\nFree up space on {2}: or on {0}: and try again.",
+                    source, ByteFormatter.Format(row.UsedBytes), target, ByteFormatter.Format(needed), ByteFormatter.Format(free)),
+                Loc.T("Merge partitions"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        var dialog = new ParametersDialog("Merge partitions",
-            $"Merge {source}: into {target}: — the files of {source}: are copied to {target}:\\Merged_{source}, " +
-            $"then {source}: is deleted and {target}: is extended. {target}: needs {ByteFormatter.Format(needed)} free " +
-            $"(has {ByteFormatter.Format(free)}).", []) { Owner = this };
+        var dialog = new ParametersDialog(Loc.T("Merge partitions"),
+            Loc.T("Merge {0}: into {1}: — the files of {0}: are copied to {1}:\\Merged_{0}, then {0}: is deleted and {1}: is extended. {1}: needs {2} free (has {3}).",
+                source, target, ByteFormatter.Format(needed), ByteFormatter.Format(free)), []) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         try
@@ -933,7 +968,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            MessageBox.Show(this, ex.Message, "Invalid operation", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, ex.Message, Loc.T("Invalid operation"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -958,49 +993,49 @@ public partial class MainWindow : Window
         ulong room = row.Size > min ? row.Size - min : 0;
         if (room < 2UL * 1024 * 1024)
         {
-            MessageBox.Show(this, $"{letter}: has no free space to split off.", "Split partition", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, Loc.T("{0}: has no free space to split off.", letter), Loc.T("Split partition"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        var dialog = new ParametersDialog("Split partition",
-            $"Drive {letter}: — at most {ByteFormatter.Format(room)} can go to the new partition. The files stay on {letter}:.",
-            [new DialogField("New partition size:", IsSize: true, MaxBytes: (long)room,
+        var dialog = new ParametersDialog(Loc.T("Split partition"),
+            Loc.T("Drive {0}: — at most {1} can go to the new partition. The files stay on {0}:.", letter, ByteFormatter.Format(room)),
+            [new DialogField(Loc.T("New partition size:"), IsSize: true, MaxBytes: (long)room,
                              BarTotal: (long)row.Size, BarUsed: (long)min, Reversed: true),
-             new DialogField("File system:", "NTFS", Enum.GetNames<FileSystemFormat>()),
-             new DialogField("Label:"),
-             LetterField("Drive letter:", AutomaticLetter)]) { Owner = this };
+             new DialogField(Loc.T("File system:"), "NTFS", Enum.GetNames<FileSystemFormat>()),
+             new DialogField(Loc.T("Label:")),
+             LetterField(Loc.T("Drive letter:"), AutomaticLetter)]) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         try
         {
             var v = dialog.Values;
-            long size = ConvertBytes(v[0]) ?? throw new FormatException("Enter the size of the new partition.");
+            long size = ConvertBytes(v[0]) ?? throw new FormatException(Loc.T("Enter the size of the new partition."));
             if ((ulong)size > room)
-                throw new ArgumentException($"The new partition can have at most {ByteFormatter.Format(room)}.");
+                throw new ArgumentException(Loc.T("The new partition can have at most {0}.", ByteFormatter.Format(room)));
             char? newLetter = v[3].Length == 1 ? char.ToUpperInvariant(v[3][0]) : null;
             if (newLetter is not null && DisksGrid.Items.OfType<PartitionRow>().Any(r => r.Letter == newLetter))
-                throw new ArgumentException($"Drive letter {newLetter}: is already in use.");
+                throw new ArgumentException(Loc.T("Drive letter {0}: is already in use.", newLetter));
 
             _queue.Add(new SplitPartition(letter, size, ConvertFileSystem(v[1]), v[2], newLetter));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
         {
-            MessageBox.Show(this, ex.Message, "Invalid operation", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, ex.Message, Loc.T("Invalid operation"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
     private void ShowMoveRefused(string reason) =>
-        MessageBox.Show(this, reason, "Move partition", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show(this, reason, Loc.T("Move partition"), MessageBoxButton.OK, MessageBoxImage.Information);
 
     /// <summary>Why a partition can never be moved (no letter, the Windows drive...), or null when it may move.</summary>
     private string? MoveBlockedReason(PartitionRow row)
     {
         if (row.Letter is not { } letter)
-            return "This partition has no drive letter, so it cannot be moved. Use \"Show partition\" to give it a letter first.";
+            return Loc.T("This partition has no drive letter, so it cannot be moved. Use \"Show partition\" to give it a letter first.");
         if (letter == _systemLetter)
-            return $"{letter}: is the Windows drive. Moving it could make Windows impossible to start, so it is not allowed.";
+            return Loc.T("{0}: is the Windows drive. Moving it could make Windows impossible to start, so it is not allowed.", letter);
         if (row.PartitionNumber < 1)
-            return $"Windows does not expose {letter}: as a partition that can be moved.";
+            return Loc.T("Windows does not expose {0}: as a partition that can be moved.", letter);
         return null;
     }
 
@@ -1014,11 +1049,9 @@ public partial class MainWindow : Window
         if (bootRoles is not { Count: > 0 }) return true;
 
         var answer = MessageBox.Show(this,
-            $"{letter}: is marked as {string.Join(", ", bootRoles)}.\n\n" +
-            "This partition is used to start or run Windows. Moving it does not update its boot sector, so the " +
-            "system that boots from it may fail to start, and a drive in use cannot be locked anyway.\n\n" +
-            "Only continue if you are sure this is just a data partition. Move it anyway?",
-            "Move partition", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            Loc.T("{0}: is marked as {1}.\n\nThis partition is used to start or run Windows. Moving it does not update its boot sector, so the system that boots from it may fail to start, and a drive in use cannot be locked anyway.\n\nOnly continue if you are sure this is just a data partition. Move it anyway?",
+                letter, string.Join(", ", bootRoles)),
+            Loc.T("Move partition"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         return answer == MessageBoxResult.Yes;
     }
 
@@ -1048,11 +1081,11 @@ public partial class MainWindow : Window
         }
         catch (InvalidDataException ex)
         {
-            return (null, $"Disk {diskIndex} cannot be rearranged: {ex.Message}");
+            return (null, Loc.T("Disk {0} cannot be rearranged: {1}", diskIndex, ex.Message));
         }
         catch (Exception ex)
         {
-            return (null, $"Could not read the partition table of disk {diskIndex}: {ex.Message}");
+            return (null, Loc.T("Could not read the partition table of disk {0}: {1}", diskIndex, ex.Message));
         }
         finally
         {
@@ -1087,17 +1120,14 @@ public partial class MainWindow : Window
         }
         if (destination is not { } target)
         {
-            ShowMoveRefused($"There is no room to move {letter}: to a 1 MB boundary: it needs up to 1 MB of free space " +
-                            "right before or right after it. Shrink this partition (or the one next to it) by 1 MB, " +
-                            "apply that, then align it.");
+            ShowMoveRefused(Loc.T("There is no room to move {0}: to a 1 MB boundary: it needs up to 1 MB of free space right before or right after it. Shrink this partition (or the one next to it) by 1 MB, apply that, then align it.", letter));
             return;
         }
 
         var answer = MessageBox.Show(this,
-            $"{letter}: starts at {current:N0} bytes, which is not a multiple of 4 KB. It will be moved to " +
-            $"{target:N0} bytes ({ByteFormatter.Format(target)}), a 1 MB boundary, so writes no longer straddle two " +
-            $"physical sectors.\n\n{MovePartition.PowerLossWarning}\n\nQueue the move?",
-            "Align partition", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            Loc.T("{0}: starts at {1:N0} bytes, which is not a multiple of 4 KB. It will be moved to {2:N0} bytes ({3}), a 1 MB boundary, so writes no longer straddle two physical sectors.\n\n{4}\n\nQueue the move?",
+                letter, current, target, ByteFormatter.Format(target), MovePartition.PowerLossWarning),
+            Loc.T("Align partition"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
 
         try
@@ -1106,29 +1136,28 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            MessageBox.Show(this, ex.Message, "Invalid operation", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, ex.Message, Loc.T("Invalid operation"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
     private void OpClone_Click(object sender, RoutedEventArgs e)
     {
-        const string title = "Clone partition";
+        string title = Loc.T("Clone partition");
         if (Selected is not { Unallocated: false } row) return;
         if (row.Letter is not { } letter || row.PartitionNumber < 1)
         {
-            MessageBox.Show(this, "Only a partition with a drive letter can be cloned. " +
-                "Use \"Show partition\" to give it one first.", title, MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, Loc.T("Only a partition with a drive letter can be cloned. Use \"Show partition\" to give it one first."), title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         if (letter == _systemLetter)
         {
-            MessageBox.Show(this, $"{letter}: is the Windows drive. A copy of a drive that is running would be inconsistent, so it is not allowed.",
+            MessageBox.Show(this, Loc.T("{0}: is the Windows drive. A copy of a drive that is running would be inconsistent, so it is not allowed.", letter),
                 title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         if (row.FileSystem is not ("NTFS" or "FAT32" or "exFAT"))
         {
-            MessageBox.Show(this, "Only NTFS, FAT32 and exFAT partitions can be cloned.", title,
+            MessageBox.Show(this, Loc.T("Only NTFS, FAT32 and exFAT partitions can be cloned."), title,
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -1142,20 +1171,18 @@ public partial class MainWindow : Window
         {
             long start = ((long)r.Offset + mib - 1) / mib * mib;
             if (start + length > (long)(r.Offset + r.Size)) continue;
-            targets.Add(($"Disk {r.DiskIndex} — {ByteFormatter.Format((long)r.Size)} free at {ByteFormatter.Format(start)}", r.DiskIndex, start));
+            targets.Add((Loc.T("Disk {0} — {1} free at {2}", r.DiskIndex, ByteFormatter.Format((long)r.Size), ByteFormatter.Format(start)), r.DiskIndex, start));
         }
         if (targets.Count == 0)
         {
-            MessageBox.Show(this, $"There is no unallocated space of {ByteFormatter.Format(length)} or more on any disk. " +
-                "Free some, or add a disk, then try again.", title, MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, Loc.T("There is no unallocated space of {0} or more on any disk. Free some, or add a disk, then try again.", ByteFormatter.Format(length)), title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         var dialog = new ParametersDialog(title,
-            $"Copy {letter}: ({ByteFormatter.Format(length)}) sector by sector into unallocated space. The original is not " +
-            "changed. The copy has the same size; resize it afterwards if the space is larger.",
-            [new DialogField("Copy to:", "", targets.Select(t => t.Text).ToList()),
-             LetterField("Drive letter of the copy:", AutomaticLetter)]) { Owner = this };
+            Loc.T("Copy {0}: ({1}) sector by sector into unallocated space. The original is not changed. The copy has the same size; resize it afterwards if the space is larger.", letter, ByteFormatter.Format(length)),
+            [new DialogField(Loc.T("Copy to:"), "", targets.Select(t => t.Text).ToList()),
+             LetterField(Loc.T("Drive letter of the copy:"), AutomaticLetter)]) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         var target = targets.FirstOrDefault(t => t.Text == dialog.Values[0]);
@@ -1163,7 +1190,7 @@ public partial class MainWindow : Window
         char? copyLetter = dialog.Values[1] is { Length: 1 } text ? char.ToUpperInvariant(text[0]) : null;
 
         var answer = MessageBox.Show(this,
-            $"{ClonePartition.DuplicateWarning}\n\nQueue the clone of {letter}: to disk {target.Disk}?",
+            Loc.T("{0}\n\nQueue the clone of {1}: to disk {2}?", ClonePartition.DuplicateWarning, letter, target.Disk),
             title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
 
@@ -1173,7 +1200,7 @@ public partial class MainWindow : Window
 
     private async void OpConvertStyle_Click(object sender, RoutedEventArgs e)
     {
-        const string title = "Convert MBR / GPT";
+        string title = Loc.T("Convert MBR / GPT");
         if (Selected is not { } selected || _disks.FirstOrDefault(d => d.Index == selected.DiskIndex) is not { } disk) return;
 
         DiskPartitionStyle? target = disk.PartitionStyle switch
@@ -1184,7 +1211,7 @@ public partial class MainWindow : Window
         };
         if (target is not { } style)
         {
-            MessageBox.Show(this, $"Disk {disk.Index} has no MBR or GPT partition table to convert. Use \"Initialize disk\" on a blank disk.",
+            MessageBox.Show(this, Loc.T("Disk {0} has no MBR or GPT partition table to convert. Use \"Initialize disk\" on a blank disk.", disk.Index),
                 title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -1193,8 +1220,7 @@ public partial class MainWindow : Window
             .Where(r => r.DiskIndex == disk.Index && r.Letter is not null && r.PartitionNumber > 0).ToList();
         if (_systemLetter is { } system && rows.Any(r => r.Letter == system))
         {
-            MessageBox.Show(this, $"Disk {disk.Index} holds the Windows drive ({system}:). Which style it uses decides how the " +
-                "computer boots, so it is not converted here. Use Microsoft's mbr2gpt.exe for the disk Windows boots from.",
+            MessageBox.Show(this, Loc.T("Disk {0} holds the Windows drive ({1}:). Which style it uses decides how the computer boots, so it is not converted here. Use Microsoft's mbr2gpt.exe for the disk Windows boots from.", disk.Index, system),
                 title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -1209,7 +1235,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            problem = ex is InvalidOperationException ? ex.Message : $"Could not read the partition table of disk {disk.Index}: {ex.Message}";
+            problem = ex is InvalidOperationException ? ex.Message : Loc.T("Could not read the partition table of disk {0}: {1}", disk.Index, ex.Message);
         }
         finally
         {
@@ -1222,10 +1248,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        string drives = rows.Count == 0 ? "no drive letters" : string.Join(", ", rows.Select(r => $"{r.Letter}:"));
+        string drives = rows.Count == 0 ? Loc.T("no drive letters") : string.Join(", ", rows.Select(r => $"{r.Letter}:"));
         var answer = MessageBox.Show(this,
-            $"Convert disk {disk.Index} ({disk.Model}, {ByteFormatter.Format(disk.Size)}; {drives}) from {disk.PartitionStyle} to {style}?\n\n" +
-            ConvertPartitionStyle.WarningFor(style),
+            Loc.T("Convert disk {0} ({1}, {2}; {3}) from {4} to {5}?\n\n{6}", disk.Index, disk.Model, ByteFormatter.Format(disk.Size), drives, disk.PartitionStyle, style, ConvertPartitionStyle.WarningFor(style)),
             title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
 
@@ -1234,12 +1259,12 @@ public partial class MainWindow : Window
     }
 
     private void OpLabel_Click(object sender, RoutedEventArgs e) =>
-        AddPartitionOperation("Change label",
-            [new DialogField("New label:", Selected?.Label ?? "")],
+        AddPartitionOperation(Loc.T("Change label"),
+            [new DialogField(Loc.T("New label:"), Selected?.Label ?? "")],
             (letter, target, v) => new ChangeVolumeLabel(letter, v[0], target),
             needsVolume: true);
 
-    private const string AutomaticLetter = "(automatic)";
+    private static string AutomaticLetter => Loc.T("(automatic)");
 
     /// <summary>Combo-box field with the letters still free (not on a volume, a drive or the pending queue).</summary>
     private DialogField LetterField(string label, string? first = null)
@@ -1257,34 +1282,34 @@ public partial class MainWindow : Window
     }
 
     private void OpLetter_Click(object sender, RoutedEventArgs e) =>
-        AddWithDialog("Change letter",
-            [LetterField("New letter:")],
+        AddWithDialog(Loc.T("Change letter"),
+            [LetterField(Loc.T("New letter:"))],
             (letter, v) =>
             {
                 if (v[0].Length != 1)
-                    throw new ArgumentException("No drive letter is available.");
+                    throw new ArgumentException(Loc.T("No drive letter is available."));
                 char newLetter = char.ToUpperInvariant(v[0][0]);
                 if (DisksGrid.Items.OfType<PartitionRow>().Any(r => r.Letter == newLetter))
-                    throw new ArgumentException($"Drive letter {newLetter}: is already in use.");
+                    throw new ArgumentException(Loc.T("Drive letter {0}: is already in use.", newLetter));
                 return new ChangeDriveLetter(letter, newLetter);
             });
 
     private void OpFormat_Click(object sender, RoutedEventArgs e) =>
-        AddPartitionOperation("Format partition",
-            [new DialogField("File system:", "NTFS", Enum.GetNames<FileSystemFormat>()),
-             new DialogField("Label:", Selected?.Label ?? "")],
+        AddPartitionOperation(Loc.T("Format partition"),
+            [new DialogField(Loc.T("File system:"), "NTFS", Enum.GetNames<FileSystemFormat>()),
+             new DialogField(Loc.T("Label:"), Selected?.Label ?? "")],
             (letter, target, v) => new FormatVolume(letter, ConvertFileSystem(v[0]), v[1], target),
-            "Formatting ERASES all data on the drive.", erases: true);
+            Loc.T("Formatting ERASES all data on the drive."), erases: true);
 
     private void OpConvert_Click(object sender, RoutedEventArgs e)
     {
         if (Selected is not { Unallocated: false, Letter: { } letter, FileSystem: "FAT32" or "NTFS" } row) return;
 
-        const string title = "Convert FAT32 / NTFS";
+        string title = Loc.T("Convert FAT32 / NTFS");
         if (row.FileSystem == "FAT32")
         {
             var toNtfs = new ParametersDialog(title,
-                $"Convert {letter}: from FAT32 to NTFS in place — the files are kept. {ConvertVolume.ToNtfsWarning}", []) { Owner = this };
+                Loc.T("Convert {0}: from FAT32 to NTFS in place — the files are kept. {1}", letter, ConvertVolume.ToNtfsWarning), []) { Owner = this };
             if (toNtfs.ShowDialog() == true)
                 TryQueue(new ConvertVolume(letter, FileSystemFormat.NTFS));
             return;
@@ -1293,8 +1318,7 @@ public partial class MainWindow : Window
         if (row.Size > (ulong)ConvertVolume.MaxFat32VolumeBytes)
         {
             MessageBox.Show(this,
-                $"{letter}: is {ByteFormatter.Format(row.Size)}. Windows formats FAT32 volumes only up to 32 GB, " +
-                "so this volume cannot be converted.", title, MessageBoxButton.OK, MessageBoxImage.Information);
+                Loc.T("{0}: is {1}. Windows formats FAT32 volumes only up to 32 GB, so this volume cannot be converted.", letter, ByteFormatter.Format(row.Size)), title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -1307,15 +1331,15 @@ public partial class MainWindow : Window
         if (candidates.Count == 0)
         {
             MessageBox.Show(this,
-                $"Converting {letter}: to FAT32 copies its files ({ByteFormatter.Format(row.UsedBytes)}) to another drive " +
-                $"first, which needs {ByteFormatter.Format(needed)} free (5% plus 64 MB of slack). No other drive has that much free space.",
+                Loc.T("Converting {0}: to FAT32 copies its files ({1}) to another drive first, which needs {2} free (5% plus 64 MB of slack). No other drive has that much free space.",
+                    letter, ByteFormatter.Format(row.UsedBytes), ByteFormatter.Format(needed)),
                 title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         var toFat32 = new ParametersDialog(title,
-            $"Convert {letter}: from NTFS to FAT32. {ConvertVolume.ToFat32Warning}",
-            [new DialogField("Staging drive (needs " + ByteFormatter.Format(needed) + " free):", "", candidates)]) { Owner = this };
+            Loc.T("Convert {0}: from NTFS to FAT32. {1}", letter, ConvertVolume.ToFat32Warning),
+            [new DialogField(Loc.T("Staging drive (needs {0} free):", ByteFormatter.Format(needed)), "", candidates)]) { Owner = this };
         if (toFat32.ShowDialog() != true) return;
 
         TryQueue(new ConvertVolume(letter, FileSystemFormat.FAT32, toFat32.Values[0][0]));
@@ -1329,20 +1353,20 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            MessageBox.Show(this, ex.Message, "Invalid operation", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, ex.Message, Loc.T("Invalid operation"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
     private void OpCreate_Click(object sender, RoutedEventArgs e)
     {
-        if (Selected is not { Unallocated: true, Uninitialized: false } free || RefuseOffline(free.DiskIndex, "Create partition")) return;
+        if (Selected is not { Unallocated: true, Uninitialized: false } free || RefuseOffline(free.DiskIndex, Loc.T("Create partition"))) return;
 
-        var dialog = new ParametersDialog("Create partition",
-            $"Disk {free.DiskIndex} — free space: {free.Capacity}",
-            [new DialogField("Size (empty = all free space):", IsSize: true, MaxBytes: (long)free.Size, BarTotal: (long)free.Size),
-             new DialogField("File system:", "NTFS", Enum.GetNames<FileSystemFormat>()),
-             new DialogField("Label:"),
-             LetterField("Drive letter:", AutomaticLetter)]) { Owner = this };
+        var dialog = new ParametersDialog(Loc.T("Create partition"),
+            Loc.T("Disk {0} — free space: {1}", free.DiskIndex, free.Capacity),
+            [new DialogField(Loc.T("Size (empty = all free space):"), IsSize: true, MaxBytes: (long)free.Size, BarTotal: (long)free.Size),
+             new DialogField(Loc.T("File system:"), "NTFS", Enum.GetNames<FileSystemFormat>()),
+             new DialogField(Loc.T("Label:")),
+             LetterField(Loc.T("Drive letter:"), AutomaticLetter)]) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         try
@@ -1350,17 +1374,17 @@ public partial class MainWindow : Window
             var v = dialog.Values;
             long? size = ConvertBytes(v[0]);
             if (size is { } bytes && (ulong)bytes > free.Size)
-                throw new ArgumentException($"The size exceeds the free space ({free.Capacity}).");
+                throw new ArgumentException(Loc.T("The size exceeds the free space ({0}).", free.Capacity));
             if (size is { } all && (ulong)all == free.Size) size = null;   // dragged to the end: use all free space
             char? letter = v[3].Length == 1 ? char.ToUpperInvariant(v[3][0]) : null;   // "(automatic)" = no letter
             if (letter is not null && DisksGrid.Items.OfType<PartitionRow>().Any(r => r.Letter == letter))
-                throw new ArgumentException($"Drive letter {letter}: is already in use.");
+                throw new ArgumentException(Loc.T("Drive letter {0}: is already in use.", letter));
 
             _queue.Add(new CreatePartition(free.DiskIndex, ConvertFileSystem(v[1]), v[2], size, letter, (long)free.Offset, (long)free.Size));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
         {
-            MessageBox.Show(this, ex.Message, "Invalid operation", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, ex.Message, Loc.T("Invalid operation"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1368,20 +1392,20 @@ public partial class MainWindow : Window
     {
         if (Selected is not { Unallocated: true, Uninitialized: true } row) return;
 
-        var dialog = new ParametersDialog("Initialize disk",
-            $"Disk {row.DiskIndex} — {row.Capacity}. Only blank disks can be initialized.",
-            [new DialogField("Partition style:", nameof(DiskPartitionStyle.GPT), Enum.GetNames<DiskPartitionStyle>())]) { Owner = this };
+        var dialog = new ParametersDialog(Loc.T("Initialize disk"),
+            Loc.T("Disk {0} — {1}. Only blank disks can be initialized.", row.DiskIndex, row.Capacity),
+            [new DialogField(Loc.T("Partition style:"), nameof(DiskPartitionStyle.GPT), Enum.GetNames<DiskPartitionStyle>())]) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         try
         {
             if (!Enum.TryParse(dialog.Values[0], ignoreCase: true, out DiskPartitionStyle style))
-                throw new ArgumentException("Enter the partition style: MBR or GPT.");
+                throw new ArgumentException(Loc.T("Enter the partition style: MBR or GPT."));
             _queue.Add(new InitializeDisk(row.DiskIndex, style));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            MessageBox.Show(this, ex.Message, "Invalid operation", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, ex.Message, Loc.T("Invalid operation"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1392,9 +1416,9 @@ public partial class MainWindow : Window
             DeleteRecoveryPartition(row);
             return;
         }
-        AddPartitionOperation("Delete partition", [],
+        AddPartitionOperation(Loc.T("Delete partition"), [],
             (letter, target, _) => new DeletePartition(letter, target),
-            "Deleting ERASES all data on the drive.", erases: true);
+            Loc.T("Deleting ERASES all data on the drive."), erases: true);
     }
 
     // ------------------------------------------------------------------ Windows recovery partition
@@ -1406,19 +1430,16 @@ public partial class MainWindow : Window
     /// <summary>Two confirmations, then the recovery window does the rest (Windows RE off, delete, Windows RE on from C:).</summary>
     private void DeleteRecoveryPartition(PartitionRow row)
     {
-        const string title = "Delete recovery partition";
+        string title = Loc.T("Delete recovery partition");
         var first = MessageBox.Show(this,
-            $"This is the Windows recovery partition (disk {row.DiskIndex}, partition {row.PartitionNumber}, {row.Capacity}). " +
-            "It holds Windows RE: \"Reset this PC\", Startup Repair, System Restore from the boot menu and the other repair options.\n\n" +
-            "If Windows RE is registered on it, FreePartition first turns Windows RE off (reagentc /disable, which copies its image " +
-            "to the Windows drive), deletes the partition and then turns Windows RE back on from the Windows drive. If that last " +
-            "step fails, the repair options stay off until it is turned on again.\n\nContinue?",
+            Loc.T("This is the Windows recovery partition (disk {0}, partition {1}, {2}). It holds Windows RE: \"Reset this PC\", Startup Repair, System Restore from the boot menu and the other repair options.\n\nIf Windows RE is registered on it, FreePartition first turns Windows RE off (reagentc /disable, which copies its image to the Windows drive), deletes the partition and then turns Windows RE back on from the Windows drive. If that last step fails, the repair options stay off until it is turned on again.\n\nContinue?",
+                row.DiskIndex, row.PartitionNumber, row.Capacity),
             title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (first != MessageBoxResult.Yes) return;
 
         var second = MessageBox.Show(this,
-            $"Confirm again: the recovery partition (disk {row.DiskIndex}, partition {row.PartitionNumber}, {row.Capacity}) and " +
-            "everything on it will be ERASED. This cannot be undone.\n\nDelete it?",
+            Loc.T("Confirm again: the recovery partition (disk {0}, partition {1}, {2}) and everything on it will be ERASED. This cannot be undone.\n\nDelete it?",
+                row.DiskIndex, row.PartitionNumber, row.Capacity),
             title, MessageBoxButton.YesNo, MessageBoxImage.Stop, MessageBoxResult.No);
         if (second != MessageBoxResult.Yes) return;
 
@@ -1430,9 +1451,9 @@ public partial class MainWindow : Window
         if (Selected is not { } row || !IsRecoveryPartition(row)) return;
         string title = action switch
         {
-            RecoveryAction.Move => "Move recovery partition",
-            RecoveryAction.Delete => "Delete recovery partition",
-            _ => "Verify Windows RE"
+            RecoveryAction.Move => Loc.T("Move recovery partition"),
+            RecoveryAction.Delete => Loc.T("Delete recovery partition"),
+            _ => Loc.T("Verify Windows RE")
         };
         if (action != RecoveryAction.Verify && (RefuseOffline(row.DiskIndex, title) || !ClearQueueForRecovery(title))) return;
 
@@ -1453,16 +1474,15 @@ public partial class MainWindow : Window
     {
         if (_operationsRunning)
         {
-            MessageBox.Show(this, "Disk operations are running. Wait until they finish.", title, MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, Loc.T("Disk operations are running. Wait until they finish."), title, MessageBoxButton.OK, MessageBoxImage.Information);
             return false;
         }
         var pending = _queue.Pending;
         if (pending.Count == 0) return true;
 
         var answer = MessageBox.Show(this,
-            "The recovery partition is changed on its own, not together with other operations. These pending operations " +
-            "will be removed from the queue (none of them has been applied, so nothing on the disks changes):\n\n• " +
-            string.Join("\n• ", pending.Select(o => o.Description)) + "\n\nRemove them and continue?",
+            Loc.T("The recovery partition is changed on its own, not together with other operations. These pending operations will be removed from the queue (none of them has been applied, so nothing on the disks changes):\n\n{0}\n\nRemove them and continue?",
+                "• " + string.Join("\n• ", pending.Select(o => o.Description))),
             title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return false;
         _queue.Clear();
@@ -1471,14 +1491,14 @@ public partial class MainWindow : Window
 
     // ------------------------------------------------------------------ Wipe
 
-    private const string WipeZeros = "Zeros (one pass)";
-    private const string WipeZerosVerified = "Zeros, then read back to verify (twice as long)";
-    private const string WipeRandom = "Random data (one pass)";
+    private static string WipeZeros => Loc.T("Zeros (one pass)");
+    private static string WipeZerosVerified => Loc.T("Zeros, then read back to verify (twice as long)");
+    private static string WipeRandom => Loc.T("Random data (one pass)");
 
     private static (WipePattern Pattern, bool Verify) ConvertWipeMethod(string text) => text switch
     {
-        WipeZerosVerified => (WipePattern.Zeros, true),
-        WipeRandom => (WipePattern.Random, false),
+        _ when text == WipeZerosVerified => (WipePattern.Zeros, true),
+        _ when text == WipeRandom => (WipePattern.Random, false),
         _ => (WipePattern.Zeros, false)
     };
 
@@ -1491,31 +1511,29 @@ public partial class MainWindow : Window
 
     private void OpWipe_Click(object sender, RoutedEventArgs e)
     {
-        const string title = "Wipe partition";
+        string title = Loc.T("Wipe partition");
         if (Selected is not { Unallocated: false, Letter: { } letter, PartitionNumber: > 0 } row) return;
         if (letter == _systemLetter)
         {
-            ShowWipeRefused(title, $"{letter}: is the Windows drive, so it cannot be wiped.");
+            ShowWipeRefused(title, Loc.T("{0}: is the Windows drive, so it cannot be wiped.", letter));
             return;
         }
         var roles = row.Details?.Where(d => d is "Boot" or "Active" or "Page File" or "Crash Dump" or "System").ToList();
         if (roles is { Count: > 0 })
         {
-            ShowWipeRefused(title, $"{letter}: is marked as {string.Join(", ", roles)}: it is used to start or run " +
-                                   "Windows, so it cannot be wiped.");
+            ShowWipeRefused(title, Loc.T("{0}: is marked as {1}: it is used to start or run Windows, so it cannot be wiped.", letter, string.Join(", ", roles)));
             return;
         }
 
         var dialog = new ParametersDialog(title,
-            $"Drive {letter}: ({row.Capacity}) — every file on it is destroyed for good and the partition becomes RAW " +
-            $"(format it afterwards). The other partitions are not touched.{SsdNote(row.DiskIndex)}",
-            [new DialogField("Method:", WipeZeros, [WipeZeros, WipeZerosVerified, WipeRandom]),
-             new DialogField($"To confirm, type the drive letter ({letter}):")]) { Owner = this };
+            Loc.T("Drive {0}: ({1}) — every file on it is destroyed for good and the partition becomes RAW (format it afterwards). The other partitions are not touched.{2}", letter, row.Capacity, SsdNote(row.DiskIndex)),
+            [new DialogField(Loc.T("Method:"), WipeZeros, [WipeZeros, WipeZerosVerified, WipeRandom]),
+             new DialogField(Loc.T("To confirm, type the drive letter ({0}):", letter))]) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         if (!string.Equals(dialog.Values[1].TrimEnd(':'), letter.ToString(), StringComparison.OrdinalIgnoreCase))
         {
-            ShowWipeRefused(title, "The drive letter you typed does not match, so nothing was queued.");
+            ShowWipeRefused(title, Loc.T("The drive letter you typed does not match, so nothing was queued."));
             return;
         }
         var (pattern, verify) = ConvertWipeMethod(dialog.Values[0]);
@@ -1524,20 +1542,17 @@ public partial class MainWindow : Window
 
     private void OpWipeFree_Click(object sender, RoutedEventArgs e)
     {
-        const string title = "Wipe free space";
+        string title = Loc.T("Wipe free space");
         if (Selected is not { Unallocated: false, Letter: { } letter } row) return;
         if (letter == _systemLetter)
         {
-            ShowWipeRefused(title, $"{letter}: is the Windows drive. Filling it up while Windows runs could make it " +
-                                   "unstable, so this is not allowed.");
+            ShowWipeRefused(title, Loc.T("{0}: is the Windows drive. Filling it up while Windows runs could make it unstable, so this is not allowed.", letter));
             return;
         }
 
         var dialog = new ParametersDialog(title,
-            $"Drive {letter}: — the free space ({row.Unused}) is overwritten so files deleted earlier can no longer be " +
-            "recovered. The files on the drive are kept. The drive is completely full while this runs." +
-            SsdNote(row.DiskIndex),
-            [new DialogField("Method:", WipeZeros, [WipeZeros, WipeRandom])]) { Owner = this };
+            Loc.T("Drive {0}: — the free space ({1}) is overwritten so files deleted earlier can no longer be recovered. The files on the drive are kept. The drive is completely full while this runs.{2}", letter, row.Unused, SsdNote(row.DiskIndex)),
+            [new DialogField(Loc.T("Method:"), WipeZeros, [WipeZeros, WipeRandom])]) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         TryQueue(new WipeFreeSpace(letter, ConvertWipeMethod(dialog.Values[0]).Pattern));
@@ -1545,78 +1560,77 @@ public partial class MainWindow : Window
 
     private void OpWipeDisk_Click(object sender, RoutedEventArgs e)
     {
-        const string title = "Wipe disk";
+        string title = Loc.T("Wipe disk");
         if (Selected is not { } selected || _disks.FirstOrDefault(d => d.Index == selected.DiskIndex) is not { } disk) return;
 
         var letters = DisksGrid.Items.OfType<PartitionRow>()
             .Where(r => r.DiskIndex == disk.Index && r.Letter is not null).Select(r => r.Letter!.Value).Distinct().ToList();
         if (_systemLetter is { } system && letters.Contains(system))
         {
-            ShowWipeRefused(title, $"Disk {disk.Index} holds the Windows drive ({system}:), so it cannot be wiped.");
+            ShowWipeRefused(title, Loc.T("Disk {0} holds the Windows drive ({1}:), so it cannot be wiped.", disk.Index, system));
             return;
         }
 
-        string drives = letters.Count == 0 ? "no drive letters" : string.Join(", ", letters.Select(l => $"{l}:"));
+        string drives = letters.Count == 0 ? Loc.T("no drive letters") : string.Join(", ", letters.Select(l => $"{l}:"));
         var dialog = new ParametersDialog(title,
-            $"Disk {disk.Index} — {disk.Model}, {ByteFormatter.Format(disk.Size)} ({drives}). Every partition is " +
-            "deleted and every sector overwritten: nothing on this disk can be recovered afterwards. It ends up blank " +
-            $"and has to be initialized again.{SsdNote(disk.Index)}",
-            [new DialogField("Method:", WipeZeros, [WipeZeros, WipeZerosVerified, WipeRandom]),
-             new DialogField($"To confirm, type the disk number ({disk.Index}):")]) { Owner = this };
+            Loc.T("Disk {0} — {1}, {2} ({3}). Every partition is deleted and every sector overwritten: nothing on this disk can be recovered afterwards. It ends up blank and has to be initialized again.{4}",
+                disk.Index, disk.Model, ByteFormatter.Format(disk.Size), drives, SsdNote(disk.Index)),
+            [new DialogField(Loc.T("Method:"), WipeZeros, [WipeZeros, WipeZerosVerified, WipeRandom]),
+             new DialogField(Loc.T("To confirm, type the disk number ({0}):", disk.Index))]) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         if (dialog.Values[1] != disk.Index.ToString(CultureInfo.InvariantCulture))
         {
-            ShowWipeRefused(title, "The disk number you typed does not match, so nothing was queued.");
+            ShowWipeRefused(title, Loc.T("The disk number you typed does not match, so nothing was queued."));
             return;
         }
         var (pattern, verify) = ConvertWipeMethod(dialog.Values[0]);
         TryQueue(new WipeDisk(disk.Index, pattern, verify, letters));
     }
 
-    private const string ScanOnly = "Scan only (read-only)";
-    private const string ScanAndRepair = "Scan and repair";
+    private static string ScanOnly => Loc.T("Scan only (read-only)");
+    private static string ScanAndRepair => Loc.T("Scan and repair");
 
     private void OpCheck_Click(object sender, RoutedEventArgs e) =>
-        AddPartitionOperation("Check for errors",
-            [new DialogField("Mode:", ScanOnly, [ScanOnly, ScanAndRepair])],
+        AddPartitionOperation(Loc.T("Check for errors"),
+            [new DialogField(Loc.T("Mode:"), ScanOnly, [ScanOnly, ScanAndRepair])],
             (letter, target, v) => new CheckVolume(letter, Repair: v[0] == ScanAndRepair, Partition: target),
-            "Repairing takes the volume offline and is not allowed on the Windows drive.",
+            Loc.T("Repairing takes the volume offline and is not allowed on the Windows drive."),
             needsVolume: true);
 
     private void OpActive_Click(object sender, RoutedEventArgs e) =>
-        AddWithDialog("Set active partition", [],
+        AddWithDialog(Loc.T("Set active partition"), [],
             (letter, _) => new SetActivePartition(letter),
-            "Marks the partition as active (bootable). MBR disks only.");
+            Loc.T("Marks the partition as active (bootable). MBR disks only."));
 
     private void OpHide_Click(object sender, RoutedEventArgs e) =>
-        AddWithDialog("Hide partition", [],
+        AddWithDialog(Loc.T("Hide partition"), [],
             (letter, _) => new HidePartition(letter),
-            "Removes the drive letter. The data stays untouched.");
+            Loc.T("Removes the drive letter. The data stays untouched."));
 
     private void OpShow_Click(object sender, RoutedEventArgs e)
     {
-        if (Selected is not { Unallocated: false, Letter: null, PartitionNumber: > 0 } row || RefuseOffline(row.DiskIndex, "Show partition")) return;
+        if (Selected is not { Unallocated: false, Letter: null, PartitionNumber: > 0 } row || RefuseOffline(row.DiskIndex, Loc.T("Show partition"))) return;
 
-        var dialog = new ParametersDialog("Show partition",
-            $"Disk {row.DiskIndex}, partition {row.PartitionNumber} — {row.Capacity}",
-            [LetterField("Drive letter:")]) { Owner = this };
+        var dialog = new ParametersDialog(Loc.T("Show partition"),
+            Loc.T("Disk {0}, partition {1} — {2}", row.DiskIndex, row.PartitionNumber, row.Capacity),
+            [LetterField(Loc.T("Drive letter:"))]) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         try
         {
             string text = dialog.Values[0];
             if (text.Length != 1)
-                throw new ArgumentException("No drive letter is available.");
+                throw new ArgumentException(Loc.T("No drive letter is available."));
             char letter = char.ToUpperInvariant(text[0]);
             if (DisksGrid.Items.OfType<PartitionRow>().Any(r => r.Letter == letter))
-                throw new ArgumentException($"Drive letter {letter}: is already in use.");
+                throw new ArgumentException(Loc.T("Drive letter {0}: is already in use.", letter));
 
             _queue.Add(new ShowPartition(row.DiskIndex, row.PartitionNumber, letter));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            MessageBox.Show(this, ex.Message, "Invalid operation", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, ex.Message, Loc.T("Invalid operation"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1628,9 +1642,7 @@ public partial class MainWindow : Window
     {
         if (_disks.FirstOrDefault(d => d.Index == diskIndex) is not { IsOffline: true }) return false;
         MessageBox.Show(this,
-            $"Disk {diskIndex} is offline, so Windows does not allow changes to it.\n\n" +
-            "Bring it online first (Disk Management: right-click the disk → Online, or in PowerShell as administrator: " +
-            $"Set-Disk -Number {diskIndex} -IsOffline $false), then click Refresh.",
+            Loc.T("Disk {0} is offline, so Windows does not allow changes to it.\n\nBring it online first (Disk Management: right-click the disk → Online, or in PowerShell as administrator: Set-Disk -Number {0} -IsOffline $false), then click Refresh.", diskIndex),
             title, MessageBoxButton.OK, MessageBoxImage.Information);
         return true;
     }
@@ -1644,7 +1656,7 @@ public partial class MainWindow : Window
     {
         var role = row.Details?.FirstOrDefault(d =>
             d is "Boot" or "Page File" or "Crash Dump" or "Active" or "EFI System Partition" or "Reserved Partition");
-        return role is null ? null : $"This partition is marked \"{role}\" (it holds Windows or boot files), so it cannot be changed here.";
+        return role is null ? null : Loc.T("This partition is marked \"{0}\" (it holds Windows or boot files), so it cannot be changed here.", role);
     }
 
     /// <summary>
@@ -1662,20 +1674,20 @@ public partial class MainWindow : Window
         string subject;
         if (row.Letter is { } letter)
         {
-            subject = $"Drive {letter}:";
+            subject = Loc.T("Drive {0}:", letter);
         }
         else
         {
             if (row.PartitionNumber < 1) return;
             if (needsVolume && row.Unmounted)
             {
-                MessageBox.Show(this, "Windows has not mounted this partition (the disk is offline or automount is off), so this does not apply to it.",
+                MessageBox.Show(this, Loc.T("Windows has not mounted this partition (the disk is offline or automount is off), so this does not apply to it."),
                     title, MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             if (needsVolume && row.VolumeSize is null)
             {
-                MessageBox.Show(this, "Windows cannot read a file system on this partition, so this does not apply to it.",
+                MessageBox.Show(this, Loc.T("Windows cannot read a file system on this partition, so this does not apply to it."),
                     title, MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
@@ -1685,8 +1697,9 @@ public partial class MainWindow : Window
                 return;
             }
             target = new PartitionTarget(row.DiskIndex, row.PartitionNumber, (long)row.Offset);
-            subject = $"Disk {row.DiskIndex}, partition {row.PartitionNumber} ({row.Capacity}" +
-                      (string.IsNullOrEmpty(row.FileSystem) || row.FileSystem == UnknownFileSystem ? ")" : $", {row.FileSystem})");
+            subject = string.IsNullOrEmpty(row.FileSystem) || row.FileSystem == UnknownFileSystem
+                ? Loc.T("Disk {0}, partition {1} ({2})", row.DiskIndex, row.PartitionNumber, row.Capacity)
+                : Loc.T("Disk {0}, partition {1} ({2}, {3})", row.DiskIndex, row.PartitionNumber, row.Capacity, row.FileSystem);
         }
 
         var dialog = new ParametersDialog(title, warning is null ? subject : $"{subject} — {warning}", fields) { Owner = this };
@@ -1698,7 +1711,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
         {
-            MessageBox.Show(this, ex.Message, "Invalid operation", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, ex.Message, Loc.T("Invalid operation"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1707,7 +1720,7 @@ public partial class MainWindow : Window
     {
         if (Selected is not { Letter: { } letter }) return;
 
-        string description = warning is null ? $"Drive {letter}:" : $"Drive {letter}: — {warning}";
+        string description = warning is null ? Loc.T("Drive {0}:", letter) : Loc.T("Drive {0}: — {1}", letter, warning);
         var dialog = new ParametersDialog(title, description, fields) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
@@ -1717,7 +1730,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
         {
-            MessageBox.Show(this, ex.Message, "Invalid operation", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, ex.Message, Loc.T("Invalid operation"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1759,7 +1772,7 @@ public partial class MainWindow : Window
             if (string.Equals(name, text, StringComparison.OrdinalIgnoreCase))
                 return Enum.Parse<FileSystemFormat>(name);
         }
-        throw new ArgumentException("Enter the file system: NTFS, FAT32 or exFAT.");
+        throw new ArgumentException(Loc.T("Enter the file system: NTFS, FAT32 or exFAT."));
     }
 
     // ------------------------------------------------------------------ Pending operations
@@ -1786,9 +1799,8 @@ public partial class MainWindow : Window
         if (!ReferenceEquals(item.Operation, pending[^1]))
         {
             var answer = MessageBox.Show(this,
-                $"Remove \"{item.Operation.Description}\" from the queue?\n\n"
-                + "Operations queued after it may depend on it and fail when applied.",
-                "Remove operation", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                Loc.T("Remove \"{0}\" from the queue?\n\nOperations queued after it may depend on it and fail when applied.", item.Operation.Description),
+                Loc.T("Remove operation"), MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes) return;
         }
         _queue.Remove(item.Operation);
@@ -1803,7 +1815,7 @@ public partial class MainWindow : Window
         var pending = _queue.Pending;
         if (pending.Count == 0)
         {
-            MessageBox.Show(this, "The pending operations queue is empty.", "Notice");
+            MessageBox.Show(this, Loc.T("The pending operations queue is empty."), Loc.T("Notice"));
             return;
         }
 
@@ -1817,8 +1829,8 @@ public partial class MainWindow : Window
             string list = string.Join("\n", pending.Select(p => $"• [{p.RiskText}] {p.Description}"));
             string warnings = string.Concat(pending.Select(p => p.Warning).OfType<string>().Distinct().Select(w => $"\n\n⚠ {w}"));
             var answer = MessageBox.Show(this,
-                $"Apply the operations below?\n\n{list}{warnings}\n\nDestructive operations cannot be undone.",
-                "Confirm operations", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+                Loc.T("Apply the operations below?\n\n{0}{1}\n\nDestructive operations cannot be undone.", list, warnings),
+                Loc.T("Confirm operations"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes) return;
         }
 
@@ -1862,7 +1874,7 @@ public partial class MainWindow : Window
 
             if (results.Any(r => !r.Success && WritesRawSectors(r.Operation) && r.Detail.Contains("Controlled folder access")))
                 ShowControlledFolderAccessHelp(
-                    "Windows blocked FreePartition from writing to the disk (Controlled folder access). Nothing was changed.");
+                    Loc.T("Windows blocked FreePartition from writing to the disk (Controlled folder access). Nothing was changed."));
         }
         catch (OperationCanceledException)
         {
@@ -1870,7 +1882,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, ex.Message, Loc.T("Error"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -1900,12 +1912,8 @@ public partial class MainWindow : Window
         if (blocking != true) return true;
 
         var answer = MessageBox.Show(this,
-            "Windows Security has \"Controlled folder access\" (ransomware protection) turned on, and FreePartition.exe is " +
-            "not on its list of allowed apps. Windows will block the move or wipe before it starts.\n\n" +
-            $"To allow it:\n{ControlledFolderAccess.Steps}\n\n" +
-            "Yes = open Windows Security now (the queue is kept; click Apply again afterwards)\n" +
-            "No = apply anyway\nCancel = do nothing",
-            "Allow FreePartition in Windows Security", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
+            Loc.T("Windows Security has \"Controlled folder access\" (ransomware protection) turned on, and FreePartition.exe is not on its list of allowed apps. Windows will block the move or wipe before it starts.\n\nTo allow it:\n{0}\n\nYes = open Windows Security now (the queue is kept; click Apply again afterwards)\nNo = apply anyway\nCancel = do nothing", ControlledFolderAccess.Steps),
+            Loc.T("Allow FreePartition in Windows Security"), MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
 
         if (answer == MessageBoxResult.Yes)
             OpenControlledFolderAccessSettings();
@@ -1915,9 +1923,8 @@ public partial class MainWindow : Window
     private void ShowControlledFolderAccessHelp(string reason)
     {
         var answer = MessageBox.Show(this,
-            $"{reason}\n\nTo allow FreePartition:\n{ControlledFolderAccess.Steps}\n\n" +
-            "Open Windows Security now? Afterwards, queue the operation again.",
-            "Allow FreePartition in Windows Security", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.Yes);
+            Loc.T("{0}\n\nTo allow FreePartition:\n{1}\n\nOpen Windows Security now? Afterwards, queue the operation again.", reason, ControlledFolderAccess.Steps),
+            Loc.T("Allow FreePartition in Windows Security"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.Yes);
         if (answer == MessageBoxResult.Yes)
             OpenControlledFolderAccessSettings();
     }
@@ -1933,8 +1940,8 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Could not open Windows Security: {ex.Message}\nOpen it from the Start menu and follow the steps.",
-                "Windows Security", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, Loc.T("Could not open Windows Security: {0}\nOpen it from the Start menu and follow the steps.", ex.Message),
+                Loc.T("Windows Security"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 
@@ -1945,8 +1952,8 @@ public partial class MainWindow : Window
     {
         if (!_operationsRunning) return;
 
-        MessageBox.Show(this, "Disk operations are running. Wait until they finish (or cancel them) before closing FreePartition.",
-            "Operations in progress", MessageBoxButton.OK, MessageBoxImage.Warning);
+        MessageBox.Show(this, Loc.T("Disk operations are running. Wait until they finish (or cancel them) before closing FreePartition."),
+            Loc.T("Operations in progress"), MessageBoxButton.OK, MessageBoxImage.Warning);
         e.Cancel = true;
     }
 
@@ -2012,7 +2019,7 @@ public partial class MainWindow : Window
 
     private void MenuCloneWindows_Click(object sender, RoutedEventArgs e)
     {
-        const string title = "Clone Windows to another disk";
+        string title = Loc.T("Clone Windows to another disk");
         if (!_isWinPe)
         {
             new WinPeGuideWindow { Owner = this }.ShowDialog();
@@ -2021,20 +2028,19 @@ public partial class MainWindow : Window
         if (_disks.Count == 0) return;
         if (_queue.Pending.Count > 0)
         {
-            MessageBox.Show(this, "There are pending operations. Apply or undo them first: cloning Windows works on the disks as they are now.",
+            MessageBox.Show(this, Loc.T("There are pending operations. Apply or undo them first: cloning Windows works on the disks as they are now."),
                 title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         var installs = WindowsInstallFinder.Find(_disks, _systemLetter);
         if (installs.Count == 0)
         {
-            MessageBox.Show(this, "No installed Windows was found. A Windows partition needs a drive letter to be found: " +
-                "use \"Show partition\" to give it one, then refresh the disks.", title, MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, Loc.T("No installed Windows was found. A Windows partition needs a drive letter to be found: use \"Show partition\" to give it one, then refresh the disks."), title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         if (_disks.Count < 2)
         {
-            MessageBox.Show(this, "There is only one disk. Connect the destination disk, then refresh the disks.", title,
+            MessageBox.Show(this, Loc.T("There is only one disk. Connect the destination disk, then refresh the disks."), title,
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }

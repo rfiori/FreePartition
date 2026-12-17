@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using FreePartition.Core.Disks;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Wpf;
 
@@ -25,7 +26,7 @@ public partial class HealthWindow : Window
         try
         {
             BtnReload.IsEnabled = false;
-            TxtLevel.Text = "Reading disk health...";
+            TxtLevel.Text = Loc.T("Reading disk health...");
             TxtSummary.Text = "";
 
             _disks = await Task.Run(() => DiskHealthService.ReadAll());
@@ -33,11 +34,11 @@ public partial class HealthWindow : Window
             var items = _disks.Select(d => new DiskItem(d)).ToList();
             CmbDisks.ItemsSource = items;
             CmbDisks.SelectedItem = items.FirstOrDefault(i => i.Health.DiskIndex == previous) ?? items.FirstOrDefault();
-            if (items.Count == 0) TxtLevel.Text = "No disks found.";
+            if (items.Count == 0) TxtLevel.Text = Loc.T("No disks found.");
         }
         catch (Exception ex)
         {
-            TxtLevel.Text = "Failed to read the disk health.";
+            TxtLevel.Text = Loc.T("Failed to read the disk health.");
             TxtSummary.Text = ex.Message;
         }
         finally
@@ -52,10 +53,10 @@ public partial class HealthWindow : Window
 
         (string text, string background, string border) = health.Level switch
         {
-            HealthLevel.Good => ("Good", "#E8F6EC", "#8BCB9E"),
-            HealthLevel.Warning => ("Warning", "#FFF6E5", "#E8C77A"),
-            HealthLevel.Critical => ("Critical", "#FDECEA", "#E59A93"),
-            _ => ("Unknown", "#F3F3F3", "#CCCCCC"),
+            HealthLevel.Good => (Loc.T("Good"), "#E8F6EC", "#8BCB9E"),
+            HealthLevel.Warning => (Loc.T("Warning"), "#FFF6E5", "#E8C77A"),
+            HealthLevel.Critical => (Loc.T("Critical"), "#FDECEA", "#E59A93"),
+            _ => (Loc.T("Unknown"), "#F3F3F3", "#CCCCCC"),
         };
         TxtLevel.Text = text;
         TxtSummary.Text = health.Summary;
@@ -64,7 +65,7 @@ public partial class HealthWindow : Window
 
         TxtHealth.Text = health.HealthStatus ?? "—";
         TxtTemperature.Text = health.TemperatureCelsius is { } t ? $"{t} °C" : "—";
-        TxtPowerOn.Text = health.PowerOnHours is { } h ? $"{h:N0} h (~{h / 24:N0} days)" : "—";
+        TxtPowerOn.Text = health.PowerOnHours is { } h ? Loc.T("{0:N0} h (~{1:N0} days)", h, h / 24) : "—";
         TxtWear.Text = health.WearPercent is { } w ? $"{w}%" : "—";
         AttributesGrid.ItemsSource = health.Attributes;
         DetailsGrid.ItemsSource = health.Details;
@@ -80,6 +81,6 @@ public partial class HealthWindow : Window
 
     private sealed record DiskItem(DiskHealth Health)
     {
-        public override string ToString() => $"Disk {Health.DiskIndex} — {Health.Model}";
+        public override string ToString() => Loc.T("Disk {0} — {1}", Health.DiskIndex, Health.Model);
     }
 }

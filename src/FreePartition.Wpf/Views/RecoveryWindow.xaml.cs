@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using FreePartition.Core.Disks;
+using FreePartition.Core.Localization;
 using FreePartition.Core.Ntfs;
 using FreePartition.Core.Util;
 using Microsoft.Win32;
@@ -20,7 +21,9 @@ public sealed record RecoverySource(string Key, string Display, string? FileSyst
     public static RecoverySource ForPartition(
         string volumePath, int disk, int partition, string? label, string? fileSystem, string capacity) =>
         new(volumePath,
-            $"Disk {disk}, partition {partition}" + (string.IsNullOrEmpty(label) ? "" : $" {label}") + $" ({fileSystem}, {capacity})",
+            string.IsNullOrEmpty(label)
+                ? Loc.T("Disk {0}, partition {1} ({2}, {3})", disk, partition, fileSystem, capacity)
+                : Loc.T("Disk {0}, partition {1} {2} ({3}, {4})", disk, partition, label, fileSystem, capacity),
             fileSystem);
 }
 
@@ -130,10 +133,8 @@ public partial class RecoveryWindow : Window
 
         TxtCarveNote.Visibility = carve ? Visibility.Visible : Visibility.Collapsed;
         TxtCarveNote.Text = !ntfs
-            ? $"This drive is not NTFS, so files are searched by their content ({CarvedFormats}). " +
-              "They come back without their original names and folders, and a fragmented file may be incomplete."
-            : $"Files are searched by their content ({CarvedFormats}) instead of the MFT. " +
-              "This reads the whole drive, so it is slow; the files come back without their original names and folders.";
+            ? Loc.T("This drive is not NTFS, so files are searched by their content ({0}). They come back without their original names and folders, and a fragmented file may be incomplete.", CarvedFormats)
+            : Loc.T("Files are searched by their content ({0}) instead of the MFT. This reads the whole drive, so it is slow; the files come back without their original names and folders.", CarvedFormats);
     }
 
     private void UpdateTrimWarning() =>
@@ -145,12 +146,12 @@ public partial class RecoveryWindow : Window
     {
         if (_recovering)
         {
-            MessageBox.Show(this, "Files are being recovered. Wait until the recovery finishes before closing this window.",
-                "Recovery in progress", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, Loc.T("Files are being recovered. Wait until the recovery finishes before closing this window."),
+                Loc.T("Recovery in progress"), MessageBoxButton.OK, MessageBoxImage.Information);
             e.Cancel = true;
         }
-        else if (_busy && MessageBox.Show(this, "A scan is running. Stop it and close this window?",
-                     "Scan in progress", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        else if (_busy && MessageBox.Show(this, Loc.T("A scan is running. Stop it and close this window?"),
+                     Loc.T("Scan in progress"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         {
             e.Cancel = true;
         }
@@ -197,7 +198,7 @@ public partial class RecoveryWindow : Window
     {
         if (CmbDrives.SelectedItem is not RecoverySource source)
         {
-            MessageBox.Show(this, "No NTFS, FAT32 or exFAT drive available.", "Notice");
+            MessageBox.Show(this, Loc.T("No NTFS, FAT32 or exFAT drive available."), Loc.T("Notice"));
             return;
         }
         string drive = source.Key;
@@ -228,8 +229,8 @@ public partial class RecoveryWindow : Window
             }
 
             TxtFileStatus.Text = p.Phase is { } phase
-                    ? $"{phase} — {p.DeletedFound:N0} deleted file(s) found"
-                    : $"Analyzing the MFT... {p.Percent:0}% — {p.DeletedFound:N0} deleted file(s) found";
+                    ? Loc.T("{0} — {1:N0} deleted file(s) found", phase, p.DeletedFound)
+                    : Loc.T("Analyzing the MFT... {0:0}% — {1:N0} deleted file(s) found", p.Percent, p.DeletedFound);
         });
 
         try
@@ -245,7 +246,7 @@ public partial class RecoveryWindow : Window
                     // The MFT cannot be read: carving does not depend on it, so it becomes the way to scan this drive.
                     carving = true;
                     ChkCarve.IsChecked = true;
-                    TxtFileStatus.Text = $"The MFT could not be read ({ex.Message}). Searching by file signature instead...";
+                    TxtFileStatus.Text = Loc.T("The MFT could not be read ({0}). Searching by file signature instead...", ex.Message);
                 }
             }
 
@@ -262,26 +263,26 @@ public partial class RecoveryWindow : Window
             if (_result!.Canceled)
             {
                 TxtFileStatus.Text =
-                    $"Scan canceled: {_result.Files.Count:N0} file(s) found in the first " +
-                    $"{ByteFormatter.Format(_result.RecordsAnalyzed * _result.BytesPerCluster)} of the drive.";
+                    Loc.T("Scan canceled: {0:N0} file(s) found in the first {1} of the drive.",
+                        _result.Files.Count, ByteFormatter.Format(_result.RecordsAnalyzed * _result.BytesPerCluster));
                 return;
             }
 
             Progress.Value = 100;
             TxtFileStatus.Text = carving
-                ? $"{_result!.Files.Count:N0} file(s) found by signature in {_result.Duration.TotalSeconds:0.0}s " +
-                  $"({ByteFormatter.Format(_result.RecordsAnalyzed * _result.BytesPerCluster)} scanned)."
-                : $"{_result!.Files.Count:N0} deleted file(s) in {_result.Duration.TotalSeconds:0.0}s " +
-                  $"({_result.RecordsAnalyzed:N0} records analyzed).";
+                ? Loc.T("{0:N0} file(s) found by signature in {1:0.0}s ({2} scanned).",
+                    _result!.Files.Count, _result.Duration.TotalSeconds, ByteFormatter.Format(_result.RecordsAnalyzed * _result.BytesPerCluster))
+                : Loc.T("{0:N0} deleted file(s) in {1:0.0}s ({2:N0} records analyzed).",
+                    _result!.Files.Count, _result.Duration.TotalSeconds, _result.RecordsAnalyzed);
         }
         catch (OperationCanceledException)
         {
-            TxtFileStatus.Text = "Scan canceled.";
+            TxtFileStatus.Text = Loc.T("Scan canceled.");
         }
         catch (Exception ex)
         {
-            TxtFileStatus.Text = "Scan failed.";
-            MessageBox.Show(this, ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            TxtFileStatus.Text = Loc.T("Scan failed.");
+            MessageBox.Show(this, ex.Message, Loc.T("Error"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -347,7 +348,7 @@ public partial class RecoveryWindow : Window
     private void UpdateRecoverButton()
     {
         BtnRecover.IsEnabled = !_busy && _checked.Count > 0;
-        BtnRecover.Content = _checked.Count > 0 ? $"Recover checked ({_checked.Count:N0})…" : "Recover checked…";
+        BtnRecover.Content = _checked.Count > 0 ? Loc.T("Recover checked ({0:N0})…", _checked.Count) : Loc.T("Recover checked…");
         BtnThumbnails.IsEnabled = !_busy && _result is { Files.Count: > 0 };
     }
 
@@ -362,7 +363,7 @@ public partial class RecoveryWindow : Window
             .ToList();
         if (images.Count == 0)
         {
-            MessageBox.Show(this, "There are no images or programs to show in the current list.", "Notice");
+            MessageBox.Show(this, Loc.T("There are no images or programs to show in the current list."), Loc.T("Notice"));
             return;
         }
 
@@ -418,11 +419,11 @@ public partial class RecoveryWindow : Window
 
         if (!file.IsRecoverable)
         {
-            TxtPreviewInfo.Text = "No preview: the file is compressed, encrypted or has no data.";
+            TxtPreviewInfo.Text = Loc.T("No preview: the file is compressed, encrypted or has no data.");
             return;
         }
 
-        TxtPreviewInfo.Text = "Loading preview...";
+        TxtPreviewInfo.Text = Loc.T("Loading preview...");
         try
         {
             var preview = await Task.Run(() => FilePreviewReader.Read(result, file));
@@ -442,7 +443,7 @@ public partial class RecoveryWindow : Window
         }
         catch (Exception ex)
         {
-            if (version == _previewVersion) TxtPreviewInfo.Text = $"Preview failed: {ex.Message}";
+            if (version == _previewVersion) TxtPreviewInfo.Text = Loc.T("Preview failed: {0}", ex.Message);
         }
     }
 
@@ -464,8 +465,8 @@ public partial class RecoveryWindow : Window
     {
         string note = file.Chance switch
         {
-            RecoveryChance.Low => " The clusters may have been overwritten, so the content can be wrong.",
-            RecoveryChance.Overwritten => " The data was overwritten with zeros: there is nothing left to recover.",
+            RecoveryChance.Low => Loc.T(" The clusters may have been overwritten, so the content can be wrong."),
+            RecoveryChance.Overwritten => Loc.T(" The data was overwritten with zeros: there is nothing left to recover."),
             _ => ""
         };
 
@@ -483,20 +484,20 @@ public partial class RecoveryWindow : Window
 
                 ImgPreview.Source = bitmap;
                 ImgPreview.Visibility = Visibility.Visible;
-                TxtPreviewInfo.Text = $"{bitmap.PixelWidth} x {bitmap.PixelHeight} px.{note}";
+                TxtPreviewInfo.Text = Loc.T("{0} x {1} px.", bitmap.PixelWidth, bitmap.PixelHeight) + note;
                 return;
             }
             catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or FileFormatException)
             {
                 // Damaged image: show the raw bytes instead.
                 preview = preview with { Kind = PreviewKind.Hex, Text = FilePreviewReader.FormatHex(preview.Data.AsSpan(0, Math.Min(preview.Data.Length, FilePreviewReader.MaxHexBytes))) };
-                note = " The image could not be decoded (damaged or overwritten)." + note;
+                note = Loc.T(" The image could not be decoded (damaged or overwritten).") + note;
             }
         }
 
         TxtPreview.Text = preview.Text;
         TxtPreview.Visibility = Visibility.Visible;
-        TxtPreviewInfo.Text = (preview.Truncated ? $"Showing the first {ByteFormatter.Format(preview.Data.Length)}." : "") + note;
+        TxtPreviewInfo.Text = (preview.Truncated ? Loc.T("Showing the first {0}.", ByteFormatter.Format(preview.Data.Length)) : "") + note;
     }
 
     private void ClearPreview()
@@ -518,17 +519,17 @@ public partial class RecoveryWindow : Window
         var selected = result.Files.Where(f => _checked.Contains(f.MftRecordNumber)).ToList();
         if (selected.Count == 0)
         {
-            MessageBox.Show(this, "Check at least one file in the tree.", "Notice");
+            MessageBox.Show(this, Loc.T("Check at least one file in the tree."), Loc.T("Notice"));
             return;
         }
 
-        var dialog = new OpenFolderDialog { Title = $"Destination folder (must be on ANOTHER disk, not {VolumeNames.Describe(result.Drive)})" };
+        var dialog = new OpenFolderDialog { Title = Loc.T("Destination folder (must be on ANOTHER disk, not {0})", VolumeNames.Describe(result.Drive)) };
         if (dialog.ShowDialog(this) != true) return;
         string destination = dialog.FolderName;
 
         _busy = _recovering = true;
         UpdateRecoverButton();
-        TxtFileStatus.Text = $"Recovering {selected.Count} file(s)...";
+        TxtFileStatus.Text = Loc.T("Recovering {0} file(s)...", selected.Count);
 
         int recovered = 0;
         var errors = new List<string>();
@@ -552,19 +553,19 @@ public partial class RecoveryWindow : Window
 
         _busy = _recovering = false;
         UpdateRecoverButton();
-        TxtFileStatus.Text = $"{recovered} file(s) recovered to {destination}.";
+        TxtFileStatus.Text = Loc.T("{0} file(s) recovered to {1}.", recovered, destination);
 
         if (errors.Count > 0)
         {
             MessageBox.Show(this,
-                $"{recovered:N0} of {selected.Count:N0} file(s) recovered to {destination}.\n\n" +
-                $"{errors.Count} file(s) could not be recovered:\n\n" + string.Join("\n", errors.Take(10)),
-                "Partial recovery", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Loc.T("{0:N0} of {1:N0} file(s) recovered to {2}.\n\n{3} file(s) could not be recovered:\n\n",
+                    recovered, selected.Count, destination, errors.Count) + string.Join("\n", errors.Take(10)),
+                Loc.T("Partial recovery"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         else
         {
-            MessageBox.Show(this, $"{recovered:N0} file(s) recovered to {destination}.",
-                "Recovery finished", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, Loc.T("{0:N0} file(s) recovered to {1}.", recovered, destination),
+                Loc.T("Recovery finished"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 }

@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using FreePartition.Core.Localization;
 using FreePartition.Core.Util;
 
 namespace FreePartition.Wpf;
@@ -97,7 +98,7 @@ public sealed class PartitionBar : StackPanel
     {
         string min = ByteFormatter.Format((ulong)Math.Max(0, _minimum));
         string max = ByteFormatter.Format((ulong)Math.Max(0, _maximum));
-        _bracket.Text = _minimum > 0 ? $"Minimum: {min}   ·   Maximum: {max}" : $"Maximum: {max}";
+        _bracket.Text = _minimum > 0 ? Loc.T("Minimum: {0}   ·   Maximum: {1}", min, max) : Loc.T("Maximum: {0}", max);
 
         double width = _canvas.ActualWidth;
         if (width <= 0 || _total <= 0) return;
@@ -108,7 +109,7 @@ public sealed class PartitionBar : StackPanel
 
         _block.Width = Math.Max(edge, 0);
         _block.Title = ByteFormatter.Format((ulong)Math.Max(0, blockBytes));
-        _block.Subtitle = _reversed ? "Remaining" : "";
+        _block.Subtitle = _reversed ? Loc.T("Remaining") : "";
         _block.Fraction = blockBytes > 0 ? (double)_used / blockBytes : 0;
 
         // The part past the handle is the new partition of a split, drawn as a yellow block like the other one.
@@ -116,7 +117,7 @@ public sealed class PartitionBar : StackPanel
         if (_reversed)
         {
             const double gap = 4;
-            _newBlock.Title = "New";
+            _newBlock.Title = Loc.T("New");
             _newBlock.Subtitle = ByteFormatter.Format((ulong)Math.Max(0, _value));
             _newBlock.Width = Math.Max(0, valueWidth - gap);
             Canvas.SetLeft(_newBlock, edge + gap);

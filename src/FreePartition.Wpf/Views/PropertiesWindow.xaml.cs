@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using FreePartition.Core.Disks;
+using FreePartition.Core.Localization;
 using FreePartition.Core.Ntfs;
 using FreePartition.Core.Util;
 
@@ -90,47 +91,47 @@ public partial class PropertiesWindow : Window
     {
         if (row.Letter is { } letter)
         {
-            AddFact("General", "Drive", $"{letter}:");
-            AddFact("General", "Label", string.IsNullOrEmpty(row.Label) ? "(none)" : row.Label);
+            AddFact(Loc.T("General"), Loc.T("Drive"), $"{letter}:");
+            AddFact(Loc.T("General"), Loc.T("Label"), string.IsNullOrEmpty(row.Label) ? Loc.T("(none)") : row.Label);
         }
-        AddFact("General", "File system", string.IsNullOrEmpty(row.FileSystem) ? "(none / not recognized)" : row.FileSystem);
-        AddFact("General", "Partition type", row.Type);
-        AddFact("General", "Status", row.State);
+        AddFact(Loc.T("General"), Loc.T("File system"), string.IsNullOrEmpty(row.FileSystem) ? Loc.T("(none / not recognized)") : row.FileSystem);
+        AddFact(Loc.T("General"), Loc.T("Partition type"), row.Type);
+        AddFact(Loc.T("General"), Loc.T("Status"), row.State);
         if (row.Letter is { } drive)
         {
             bool isSystemDrive = System.IO.Path.GetPathRoot(Environment.SystemDirectory) is { Length: > 0 } root
                                  && char.ToUpperInvariant(root[0]) == drive;
             if (isSystemDrive)
-                AddFact("General", "Windows", "This is the drive Windows is running from");
+                AddFact(Loc.T("General"), Loc.T("Windows"), Loc.T("This is the drive Windows is running from"));
             else if (VolumeUsageScanner.LooksLikeWindows($@"{drive}:\"))
-                AddFact("General", "Windows", "Contains another Windows installation");
+                AddFact(Loc.T("General"), Loc.T("Windows"), Loc.T("Contains another Windows installation"));
         }
 
         if (row.Letter is not null || row.VolumeSize is not null)
         {
-            AddFact("Capacity", "Volume capacity", $"{ByteFormatter.Format(_total)}  ({_total:N0} bytes)");
-            AddFact("Capacity", "Used space", $"{ByteFormatter.Format(_used)}  ({Percent(_used, _total)})");
-            AddFact("Capacity", "Free space", $"{ByteFormatter.Format(_total - Math.Min(_used, _total))}  ({Percent(_total - Math.Min(_used, _total), _total)})");
+            AddFact(Loc.T("Capacity"), Loc.T("Volume capacity"), Loc.T("{0}  ({1:N0} bytes)", ByteFormatter.Format(_total), _total));
+            AddFact(Loc.T("Capacity"), Loc.T("Used space"), $"{ByteFormatter.Format(_used)}  ({Percent(_used, _total)})");
+            AddFact(Loc.T("Capacity"), Loc.T("Free space"), $"{ByteFormatter.Format(_total - Math.Min(_used, _total))}  ({Percent(_total - Math.Min(_used, _total), _total)})");
         }
 
-        AddFact("Location", "Disk", row.Disk);
+        AddFact(Loc.T("Location"), Loc.T("Disk"), row.Disk);
         if (disk is not null)
         {
-            AddFact("Location", "Disk type", $"{(disk.IsSsd ? "SSD" : "HDD / other")}" +
+            AddFact(Loc.T("Location"), Loc.T("Disk type"), (disk.IsSsd ? "SSD" : Loc.T("HDD / other")) +
                                              (string.IsNullOrEmpty(disk.Interface) ? "" : $"  ·  {disk.Interface}"));
-            AddFact("Location", "Disk size", ByteFormatter.Format(disk.Size));
-            AddFact("Location", "Disk status", disk.Status ?? "Unknown");
-            AddFact("Location", "Partition style", disk.PartitionStyle);
+            AddFact(Loc.T("Location"), Loc.T("Disk size"), ByteFormatter.Format(disk.Size));
+            AddFact(Loc.T("Location"), Loc.T("Disk status"), disk.Status ?? Loc.T("Unknown"));
+            AddFact(Loc.T("Location"), Loc.T("Partition style"), disk.PartitionStyle);
         }
         if (row.PartitionNumber > 0)
-            AddFact("Location", "Partition number", row.PartitionNumber.ToString(CultureInfo.InvariantCulture));
-        AddFact("Location", "Starting offset", $"{ByteFormatter.Format(row.Offset)}  ({row.Offset:N0} bytes)");
-        AddFact("Location", "Partition size", $"{ByteFormatter.Format(row.Size)}  ({row.Size:N0} bytes)");
-        AddFact("Location", "Ending offset", $"{ByteFormatter.Format(row.Offset + row.Size)}");
+            AddFact(Loc.T("Location"), Loc.T("Partition number"), row.PartitionNumber.ToString(CultureInfo.InvariantCulture));
+        AddFact(Loc.T("Location"), Loc.T("Starting offset"), Loc.T("{0}  ({1:N0} bytes)", ByteFormatter.Format(row.Offset), row.Offset));
+        AddFact(Loc.T("Location"), Loc.T("Partition size"), Loc.T("{0}  ({1:N0} bytes)", ByteFormatter.Format(row.Size), row.Size));
+        AddFact(Loc.T("Location"), Loc.T("Ending offset"), $"{ByteFormatter.Format(row.Offset + row.Size)}");
         if (row.PartitionNumber > 0)
-            AddFact("Location", "Alignment", PartitionAlignment.Describe(PartitionAlignment.Classify(row.Offset)));
+            AddFact(Loc.T("Location"), Loc.T("Alignment"), PartitionAlignment.Describe(PartitionAlignment.Classify(row.Offset)));
         if (partition?.Details is { Count: > 0 } details)
-            AddFact("Location", "Roles", string.Join(", ", details));
+            AddFact(Loc.T("Location"), Loc.T("Roles"), string.Join(", ", details));
     }
 
     /// <summary>Reads the NTFS boot sector (read-only): cluster size, geometry and the volume serial number.</summary>
@@ -147,12 +148,12 @@ public partial class PropertiesWindow : Window
                 return (NtfsBootSector.Read(sector), BitConverter.ToUInt32(sector, 0x48));
             }, _cts.Token);
 
-            AddFact("NTFS volume", "Volume serial number", $"{serial >> 16:X4}-{serial & 0xFFFF:X4}");
-            AddFact("NTFS volume", "Cluster size", $"{boot.BytesPerCluster:N0} bytes");
-            AddFact("NTFS volume", "Sector size", $"{boot.BytesPerSector:N0} bytes");
-            AddFact("NTFS volume", "Total clusters", $"{boot.TotalClusters:N0}");
-            AddFact("NTFS volume", "MFT record size", $"{boot.MftRecordSize:N0} bytes");
-            AddFact("NTFS volume", "MFT starts at cluster", $"{boot.MftStartCluster:N0}");
+            AddFact(Loc.T("NTFS volume"), Loc.T("Volume serial number"), $"{serial >> 16:X4}-{serial & 0xFFFF:X4}");
+            AddFact(Loc.T("NTFS volume"), Loc.T("Cluster size"), Loc.T("{0:N0} bytes", boot.BytesPerCluster));
+            AddFact(Loc.T("NTFS volume"), Loc.T("Sector size"), Loc.T("{0:N0} bytes", boot.BytesPerSector));
+            AddFact(Loc.T("NTFS volume"), Loc.T("Total clusters"), $"{boot.TotalClusters:N0}");
+            AddFact(Loc.T("NTFS volume"), Loc.T("MFT record size"), Loc.T("{0:N0} bytes", boot.MftRecordSize));
+            AddFact(Loc.T("NTFS volume"), Loc.T("MFT starts at cluster"), $"{boot.MftStartCluster:N0}");
             RenderFacts();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -168,13 +169,13 @@ public partial class PropertiesWindow : Window
         string root = $@"{letter}:\";
         if (!VolumeUsageScanner.LooksLikeWindows(root)) return;
 
-        TxtScan.Text = "Analyzing the folders of this Windows drive...";
+        TxtScan.Text = Loc.T("Analyzing the folders of this Windows drive...");
         try
         {
             var progress = new Progress<IReadOnlyList<UsageSegment>>(SetSegments);
             var result = await VolumeUsageScanner.ScanAsync(root, Math.Min(_used, _total), progress, _cts.Token);
             SetSegments(result);
-            TxtScan.Text = "Sizes by folder are estimates: files are counted by their size, not by the space they take on the disk.";
+            TxtScan.Text = Loc.T("Sizes by folder are estimates: files are counted by their size, not by the space they take on the disk.");
         }
         catch (OperationCanceledException)
         {
@@ -182,7 +183,7 @@ public partial class PropertiesWindow : Window
         }
         catch (Exception ex)
         {
-            TxtScan.Text = $"Could not analyze the folders: {ex.Message}";
+            TxtScan.Text = Loc.T("Could not analyze the folders: {0}", ex.Message);
         }
     }
 
@@ -207,7 +208,7 @@ public partial class PropertiesWindow : Window
             var block = new Border
             {
                 Background = brush, BorderBrush = Brushes.White, BorderThickness = new Thickness(0, 0, 1, 0),
-                ToolTip = $"{name}: {ByteFormatter.Format(bytes)} ({Percent(bytes, _total)})"
+                ToolTip = $"{DisplayName(name)}: {ByteFormatter.Format(bytes)} ({Percent(bytes, _total)})"
             };
             Grid.SetColumn(block, BarGrid.ColumnDefinitions.Count - 1);
             BarGrid.Children.Add(block);
@@ -218,10 +219,22 @@ public partial class PropertiesWindow : Window
                 Width = 12, Height = 12, Fill = brush, Stroke = Brushes.Silver, StrokeThickness = 0.5,
                 Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center
             });
-            item.Children.Add(new TextBlock { Text = $"{name}: {ByteFormatter.Format(bytes)} ({Percent(bytes, _total)})" });
+            item.Children.Add(new TextBlock { Text = $"{DisplayName(name)}: {ByteFormatter.Format(bytes)} ({Percent(bytes, _total)})" });
             Legend.Children.Add(item);
         }
     }
+
+    /// <summary>Display text of a usage segment (the names themselves are identifiers).</summary>
+    private static string DisplayName(string name) => name switch
+    {
+        UsedName => Loc.T("Used space"),
+        FreeName => Loc.T("Free space"),
+        VolumeUsageScanner.OperatingSystem => Loc.T("Operating system"),
+        VolumeUsageScanner.Programs => Loc.T("Programs and program data"),
+        VolumeUsageScanner.Users => Loc.T("Users"),
+        VolumeUsageScanner.Other => Loc.T("Other files and metadata"),
+        _ => name
+    };
 
     private static Brush BrushFor(string name) => SegmentBrushes.GetValueOrDefault(name, SegmentBrushes[VolumeUsageScanner.Other]);
 
@@ -270,11 +283,11 @@ public partial class PropertiesWindow : Window
         text.AppendLine(TxtTitle.Text).AppendLine(TxtSubtitle.Text);
         if ((_row.Letter is not null || _row.VolumeSize is not null) && _total > 0)
         {
-            text.AppendLine().AppendLine("Usage");
+            text.AppendLine().AppendLine(Loc.T("Usage"));
             foreach (var s in _segments)
-                text.AppendLine($"  {s.Name}: {ByteFormatter.Format(s.Bytes)} ({Percent(s.Bytes, _total)})");
+                text.AppendLine($"  {DisplayName(s.Name)}: {ByteFormatter.Format(s.Bytes)} ({Percent(s.Bytes, _total)})");
             ulong used = (ulong)_segments.Sum(s => (long)s.Bytes);
-            text.AppendLine($"  {FreeName}: {ByteFormatter.Format(_total > used ? _total - used : 0)}");
+            text.AppendLine($"  {DisplayName(FreeName)}: {ByteFormatter.Format(_total > used ? _total - used : 0)}");
         }
         foreach (var group in _facts.GroupBy(f => f.Section))
         {
@@ -286,7 +299,7 @@ public partial class PropertiesWindow : Window
         try { Clipboard.SetText(text.ToString()); }
         catch (System.Runtime.InteropServices.ExternalException)
         {
-            MessageBox.Show(this, "The clipboard is in use by another program. Try again.", "Properties");
+            MessageBox.Show(this, Loc.T("The clipboard is in use by another program. Try again."), Loc.T("Properties"));
         }
     }
 

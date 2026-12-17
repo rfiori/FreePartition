@@ -12,6 +12,9 @@ public sealed class UpdateSettings
     /// <summary>Version the user chose to skip, so the startup check does not ask about it again.</summary>
     public string? SkippedVersion { get; set; }
 
+    /// <summary>Language code (<c>it</c>, <c>pt-BR</c>…), <c>en</c> for English, or <c>null</c>/<c>auto</c> to follow Windows.</summary>
+    public string? Language { get; set; }
+
     /// <summary><c>settings.json</c> next to the executable (or in %LocalAppData%\FreePartition when that is not writable).</summary>
     public static string DefaultPath { get; } = ResolveDefaultPath();
 

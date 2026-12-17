@@ -26,6 +26,12 @@ Manage partitions, check disk health and recover deleted NTFS files, all in one 
     </None>
   </ItemGroup>
 
+  <!-- Translations: loose JSON files next to the exe so anyone can add or fix a language (see README). -->
+  <ItemGroup>
+    <None Include="..\..\Languages\*.json" Link="Languages\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Resource Include="Assets/app.ico" />
     <Resource Include="Assets/app-256.png" />

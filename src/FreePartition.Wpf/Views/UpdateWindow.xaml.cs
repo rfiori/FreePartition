@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using FreePartition.Core.Localization;
 using FreePartition.Core.Updates;
 
 namespace FreePartition.Wpf;
@@ -24,14 +25,14 @@ public partial class UpdateWindow : Window
         _settings = settings;
         _blockReason = blockReason;
 
-        TxtTitle.Text = $"FreePartition {release.Tag} is available";
-        TxtSubtitle.Text = $"You have v{currentVersion}.";
-        TxtNotes.Text = string.IsNullOrWhiteSpace(release.Notes) ? "No release notes." : release.Notes.Trim();
+        TxtTitle.Text = Loc.T("FreePartition {0} is available", release.Tag);
+        TxtSubtitle.Text = Loc.T("You have v{0}.", currentVersion);
+        TxtNotes.Text = string.IsNullOrWhiteSpace(release.Notes) ? Loc.T("No release notes.") : release.Notes.Trim();
 
         if (!release.CanInstall)
         {
-            BtnInstall.Content = "Open release page";
-            TxtStatus.Text = "This release cannot be installed automatically (no verified package). Download it from the release page.";
+            BtnInstall.Content = Loc.T("Open release page");
+            TxtStatus.Text = Loc.T("This release cannot be installed automatically (no verified package). Download it from the release page.");
         }
     }
 
@@ -46,7 +47,7 @@ public partial class UpdateWindow : Window
         string? blocked = _blockReason();
         if (blocked is not null)
         {
-            MessageBox.Show(this, blocked, "Update", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, blocked, Loc.T("Update"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -54,8 +55,8 @@ public partial class UpdateWindow : Window
         string? exe = Environment.ProcessPath;
         if (exe is null || !Path.GetFileName(exe).Equals("FreePartition.exe", StringComparison.OrdinalIgnoreCase))
         {
-            MessageBox.Show(this, "This copy of FreePartition cannot update itself. Download the new version from the release page.",
-                "Update", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, Loc.T("This copy of FreePartition cannot update itself. Download the new version from the release page."),
+                Loc.T("Update"), MessageBoxButton.OK, MessageBoxImage.Information);
             OpenReleasePage();
             return;
         }
@@ -63,7 +64,7 @@ public partial class UpdateWindow : Window
         _installing = true;
         BtnInstall.IsEnabled = BtnSkip.IsEnabled = false;
         Bar.Visibility = Visibility.Visible;
-        TxtStatus.Text = "Downloading and verifying...";
+        TxtStatus.Text = Loc.T("Downloading and verifying...");
         _cts = new CancellationTokenSource();
 
         string? staged = null;
@@ -80,7 +81,7 @@ public partial class UpdateWindow : Window
                 return;
             }
 
-            TxtStatus.Text = "Installing...";
+            TxtStatus.Text = Loc.T("Installing...");
             UpdateService.InstallFiles(staged, AppContext.BaseDirectory);
 
             Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = AppContext.BaseDirectory });
@@ -88,12 +89,12 @@ public partial class UpdateWindow : Window
         }
         catch (OperationCanceledException)
         {
-            TxtStatus.Text = "Update canceled.";
+            TxtStatus.Text = Loc.T("Update canceled.");
         }
         catch (Exception ex)
         {
-            TxtStatus.Text = "The update failed. Nothing was changed.";
-            MessageBox.Show(this, ex.Message + "\n\nYou can download the new version from the release page.", "Update",
+            TxtStatus.Text = Loc.T("The update failed. Nothing was changed.");
+            MessageBox.Show(this, ex.Message + Loc.T("\n\nYou can download the new version from the release page."), Loc.T("Update"),
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally

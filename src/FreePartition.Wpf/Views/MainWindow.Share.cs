@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Wpf;
 
@@ -17,34 +18,34 @@ public partial class MainWindow
     /// <param name="Icon">Builds the icon for a button of the given size (22 in the status bar, 28 in the toolbar).</param>
     private sealed record ShareNetwork(string Tag, string ToolTip, Brush Color, Func<double, UIElement> Icon);
 
-    private static readonly ShareNetwork[] ShareNetworks =
+    private static ShareNetwork[] ShareNetworks =>
     [
-        new("whatsapp", "Share on WhatsApp", Solid("#25D366"), s => Glyph("", s * 0.5)),
-        new("instagram", "Copy the link and open Instagram", InstagramGradient(), s => PathIcon(
+        new("whatsapp", Loc.T("Share on WhatsApp"), Solid("#25D366"), s => Glyph("", s * 0.5)),
+        new("instagram", Loc.T("Copy the link and open Instagram"), InstagramGradient(), s => PathIcon(
             "M7 1h10a6 6 0 0 1 6 6v10a6 6 0 0 1-6 6H7a6 6 0 0 1-6-6V7a6 6 0 0 1 6-6zM7 3a4 4 0 0 0-4 4v10a4 4 0 0 0 4 4h10a4 4 0 0 0 4-4V7a4 4 0 0 0-4-4zM12 6.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 1 1 0-11zM12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7zM17.8 4.8a1.4 1.4 0 1 1 0 2.8a1.4 1.4 0 1 1 0-2.8z",
             s * 0.5)),
-        new("x", "Share on X", Solid("#000000"), s => PathIcon(
+        new("x", Loc.T("Share on X"), Solid("#000000"), s => PathIcon(
             "M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z",
             s * 0.45)),
-        new("facebook", "Share on Facebook", Solid("#1877F2"), s => PathIcon(
+        new("facebook", Loc.T("Share on Facebook"), Solid("#1877F2"), s => PathIcon(
             "M13.5 24V13.2h3.6l.55-4.2H13.5V6.3c0-1.2.34-2.03 2.07-2.03h2.2V.5A29.6 29.6 0 0 0 14.55.33C11.36.33 9.2 2.28 9.2 5.85V9H5.6v4.2h3.6V24z",
             s * 0.5)),
-        new("linkedin", "Share on LinkedIn", Solid("#0A66C2"), s => PathIcon(
+        new("linkedin", Loc.T("Share on LinkedIn"), Solid("#0A66C2"), s => PathIcon(
             "M4.98 3.5C4.98 4.88 3.87 6 2.5 6S.02 4.88.02 3.5 1.13 1 2.5 1s2.48 1.12 2.48 2.5zM.4 8h4.2v14H.4zM8 8h4v1.92h.06C12.62 8.86 14 7.8 16.06 7.8 20.32 7.8 21 10.6 21 14.24V22h-4.2v-6.9c0-1.64-.03-3.76-2.3-3.76-2.3 0-2.64 1.8-2.64 3.65V22H8z",
             s * 0.45)),
-        new("reddit", "Share on Reddit", Solid("#FF4500"), s => RedditIcon(s * 0.55)),
-        new("telegram", "Share on Telegram", Solid("#26A5E4"), s => PathIcon(
+        new("reddit", Loc.T("Share on Reddit"), Solid("#FF4500"), s => RedditIcon(s * 0.55)),
+        new("telegram", Loc.T("Share on Telegram"), Solid("#26A5E4"), s => PathIcon(
             "M1 11.2 22.6 2.4 19 21.6 12.6 16.8 9.4 20.2 9.2 15 18.8 6.2 7.2 13.6z", s * 0.5, new Thickness(0, 0, s * 0.05, 0))),
-        new("bluesky", "Share on Bluesky", Solid("#0085FF"), s => PathIcon(
+        new("bluesky", Loc.T("Share on Bluesky"), Solid("#0085FF"), s => PathIcon(
             "M12 10.8C10.9 8.6 7.9 4.5 5.1 2.6 2.4.7 1.4 1 .7 1.3 0 1.7 0 3 0 3.7c0 .8.4 6.4.7 7.3.9 2.9 4 3.9 6.9 3.6-4.2.6-7.9 2.2-3 7.7 5.4 5.6 7.4-1.2 8.4-4.6 1 3.4 2.2 9.9 8.3 4.6 4.6-4.6 1.3-7-2.9-7.6 2.9.3 6-.7 6.8-3.6.3-.9.7-6.5.7-7.3 0-.8-.1-2-.8-2.4-.7-.3-1.7-.6-4.4 1.3C16.1 4.5 13.1 8.6 12 10.8z",
             s * 0.5)),
-        new("threads", "Share on Threads", Solid("#000000"), s => new TextBlock
+        new("threads", Loc.T("Share on Threads"), Solid("#000000"), s => new TextBlock
         {
             Text = "@", FontFamily = new FontFamily("Segoe UI"), FontWeight = FontWeights.SemiBold, FontSize = s * 0.6,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, -s * 0.09, 0, 0)
         }),
-        new("email", "Share by email", Solid("#0078D4"), s => Glyph("", s * 0.5)),
+        new("email", Loc.T("Share by email"), Solid("#0078D4"), s => Glyph("", s * 0.5)),
     ];
 
     /// <summary>Fills the toolbar and the status bar with the share icons (or hides them in WinPE).</summary>
@@ -180,7 +181,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Could not open the share page:\n{ex.Message}", "Share",
+            MessageBox.Show(this, Loc.T("Could not open the share page:\n{0}", ex.Message), Loc.T("Share"),
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

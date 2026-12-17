@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using FreePartition.Core.Cloning;
 using FreePartition.Core.Disks;
+using FreePartition.Core.Localization;
 using FreePartition.Core.Operations;
 using FreePartition.Core.Recovery;
 using FreePartition.Core.Util;
@@ -71,7 +72,7 @@ public partial class RecoveryPartitionWindow : Window
         _confirmRawWrite = confirmRawWrite;
         _refresh = refresh;
 
-        string subject = $"partition {target.PartitionNumber} of disk {target.DiskNumber} ({ByteFormatter.Format(target.Size)})";
+        string subject = Loc.T("partition {0} of disk {1} ({2})", target.PartitionNumber, target.DiskNumber, ByteFormatter.Format(target.Size));
         _steps = (action == RecoveryAction.Delete ? RecoveryPartitionWorkflow.DeleteSteps : RecoveryPartitionWorkflow.MoveSteps)
             .Select(t => new CloneStepRow(t)).ToList();
         StepsList.ItemsSource = _steps;
@@ -80,45 +81,31 @@ public partial class RecoveryPartitionWindow : Window
         switch (action)
         {
             case RecoveryAction.Move:
-                Title = "Move recovery partition";
-                TxtIntro.Text = $"Moves the Windows recovery partition ({subject}) to another position on the same disk, for example to " +
-                                "make room for the Windows partition to grow. The partition keeps its size, type, GUID, attributes, " +
-                                "file system and label; only its position changes.";
-                TxtHow.Text =
-                    "1. The Windows RE settings are saved (reagentc /info, ReAgent.xml, bcdedit /export).\n" +
-                    "2. Windows RE is turned off with reagentc /disable, which keeps a copy of its image on the Windows drive.\n" +
-                    "3. A hidden partition gets a free drive letter for the move (it is removed at the end).\n" +
-                    "4. The partition is moved sector by sector.\n" +
-                    "5. Windows RE is turned back on with reagentc /enable and checked with reagentc /info.\n" +
-                    "6. The result is verified: partition entry, file system, label, image files, DISM and a file system scan.\n" +
-                    "Windows RE is only turned off and on when it is registered on this partition.";
+                Title = Loc.T("Move recovery partition");
+                TxtIntro.Text = Loc.T("Moves the Windows recovery partition ({0}) to another position on the same disk, for example to make room for the Windows partition to grow. The partition keeps its size, type, GUID, attributes, file system and label; only its position changes.", subject);
+                TxtHow.Text = Loc.T("1. The Windows RE settings are saved (reagentc /info, ReAgent.xml, bcdedit /export).\n2. Windows RE is turned off with reagentc /disable, which keeps a copy of its image on the Windows drive.\n3. A hidden partition gets a free drive letter for the move (it is removed at the end).\n4. The partition is moved sector by sector.\n5. Windows RE is turned back on with reagentc /enable and checked with reagentc /info.\n6. The result is verified: partition entry, file system, label, image files, DISM and a file system scan.\nWindows RE is only turned off and on when it is registered on this partition.");
                 TxtWarning.Text = "⚠ " + MovePartition.PowerLossWarning;
-                TxtConfirm.Text = "I backed up my files and the computer is plugged in.";
-                BtnStart.Content = simulation ? "Simulate move" : "Move partition";
+                TxtConfirm.Text = Loc.T("I backed up my files and the computer is plugged in.");
+                BtnStart.Content = simulation ? Loc.T("Simulate move") : Loc.T("Move partition");
                 break;
 
             case RecoveryAction.Delete:
-                Title = "Delete recovery partition";
+                Title = Loc.T("Delete recovery partition");
                 DestinationPanel.Visibility = Visibility.Collapsed;
-                TxtIntro.Text = $"Deletes the Windows recovery partition ({subject}). Everything on it is erased.";
-                TxtHow.Text =
-                    "1. The Windows RE settings are saved (reagentc /info, ReAgent.xml, bcdedit /export).\n" +
-                    "2. If Windows RE is registered on this partition, it is turned off with reagentc /disable, which copies its image to the Windows drive.\n" +
-                    "3. The partition is deleted.\n" +
-                    "4. Windows RE is turned back on with reagentc /enable: it then runs from the Windows drive, so \"Reset this PC\" and the repair options keep working.";
-                TxtWarning.Text = "⚠ The partition and everything on it are erased. This cannot be undone.";
-                TxtConfirm.Text = "I understand that the recovery partition will be erased and that Windows RE will run from the Windows drive.";
-                BtnStart.Content = simulation ? "Simulate deletion" : "Delete partition";
+                TxtIntro.Text = Loc.T("Deletes the Windows recovery partition ({0}). Everything on it is erased.", subject);
+                TxtHow.Text = Loc.T("1. The Windows RE settings are saved (reagentc /info, ReAgent.xml, bcdedit /export).\n2. If Windows RE is registered on this partition, it is turned off with reagentc /disable, which copies its image to the Windows drive.\n3. The partition is deleted.\n4. Windows RE is turned back on with reagentc /enable: it then runs from the Windows drive, so \"Reset this PC\" and the repair options keep working.");
+                TxtWarning.Text = Loc.T("⚠ The partition and everything on it are erased. This cannot be undone.");
+                TxtConfirm.Text = Loc.T("I understand that the recovery partition will be erased and that Windows RE will run from the Windows drive.");
+                BtnStart.Content = simulation ? Loc.T("Simulate deletion") : Loc.T("Delete partition");
                 break;
 
             default:
-                Title = "Verify Windows RE";
+                Title = Loc.T("Verify Windows RE");
                 DestinationPanel.Visibility = WarningBox.Visibility = ProgressPanel.Visibility = Visibility.Collapsed;
                 ChkConfirm.Visibility = BtnStart.Visibility = Visibility.Collapsed;
-                TxtIntro.Text = $"Checks the Windows recovery partition ({subject}) and the Windows RE settings. Nothing is changed.";
-                TxtHowTitle.Text = "What is checked";
-                TxtHow.Text = "The partition type and table entry, where reagentc /info says Windows RE is, ReAgent.xml, " +
-                              "and whether Winre.wim and boot.sdi are on the partition.";
+                TxtIntro.Text = Loc.T("Checks the Windows recovery partition ({0}) and the Windows RE settings. Nothing is changed.", subject);
+                TxtHowTitle.Text = Loc.T("What is checked");
+                TxtHow.Text = Loc.T("The partition type and table entry, where reagentc /info says Windows RE is, ReAgent.xml, and whether Winre.wim and boot.sdi are on the partition.");
                 break;
         }
 
@@ -133,7 +120,7 @@ public partial class RecoveryPartitionWindow : Window
     {
         if (!_running) return;
         e.Cancel = true;
-        MessageBox.Show(this, "The operation is running and cannot be interrupted. Wait until it finishes.", Title,
+        MessageBox.Show(this, Loc.T("The operation is running and cannot be interrupted. Wait until it finishes."), Title,
             MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
@@ -158,7 +145,7 @@ public partial class RecoveryPartitionWindow : Window
         catch (Exception ex)
         {
             _preflight = null;
-            ChecksList.ItemsSource = new[] { new RecoveryCheckRow(new RecoveryCheck("Checks", CheckLevel.Blocked, ex.Message)) };
+            ChecksList.ItemsSource = new[] { new RecoveryCheckRow(new RecoveryCheck(Loc.T("Checks"), CheckLevel.Blocked, ex.Message)) };
         }
         finally
         {
@@ -202,13 +189,14 @@ public partial class RecoveryPartitionWindow : Window
                 return;
             }
             long distance = offset - _target.Offset;
-            string direction = distance > 0 ? "later" : "earlier";
-            choices.Add(new Destination(offset,
-                $"{where}: starts at {offset:N0} bytes ({ByteFormatter.Format(Math.Abs(distance))} {direction})"));
+            string size = ByteFormatter.Format(Math.Abs(distance));
+            choices.Add(new Destination(offset, distance > 0
+                ? Loc.T("{0}: starts at {1:N0} bytes ({2} later)", where, offset, size)
+                : Loc.T("{0}: starts at {1:N0} bytes ({2} earlier)", where, offset, size)));
         }
 
-        Offer(first, "Start of the free space (right after the partition before it)");
-        Offer(last, "End of the free space (right before the next partition or the end of the disk)");
+        Offer(first, Loc.T("Start of the free space (right after the partition before it)"));
+        Offer(last, Loc.T("End of the free space (right before the next partition or the end of the disk)"));
 
         CmbDestination.ItemsSource = choices;
         if (choices.Count > 0)
@@ -244,8 +232,8 @@ public partial class RecoveryPartitionWindow : Window
         long newOffset = SelectedDestination?.Offset ?? 0;
 
         string question = _action == RecoveryAction.Move
-            ? $"Move the recovery partition to {newOffset:N0} bytes?\n\n{MovePartition.PowerLossWarning}"
-            : "Delete the recovery partition now? Everything on it is erased.";
+            ? Loc.T("Move the recovery partition to {0:N0} bytes?\n\n{1}", newOffset, MovePartition.PowerLossWarning)
+            : Loc.T("Delete the recovery partition now? Everything on it is erased.");
         if (!_simulation)
         {
             if (MessageBox.Show(this, question, Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
@@ -294,8 +282,7 @@ public partial class RecoveryPartitionWindow : Window
             : result.Success ? MessageBoxImage.Information
             : MessageBoxImage.Warning;
         string tail = result.PartitionOk && result.WinReOk && _action == RecoveryAction.Move && !_simulation
-            ? "\n\nTo test Windows RE for real, run \"reagentc /boottore\" as administrator and restart: the blue " +
-              "\"Choose an option\" screen should appear (click Continue to go back to Windows)."
+            ? Loc.T("\n\nTo test Windows RE for real, run \"reagentc /boottore\" as administrator and restart: the blue \"Choose an option\" screen should appear (click Continue to go back to Windows).")
             : "";
         MessageBox.Show(this, result.Message + tail, Title, MessageBoxButton.OK, icon);
     }
