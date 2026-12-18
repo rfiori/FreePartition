@@ -125,7 +125,7 @@ public partial class MainWindow : Window
         TxtVersion.Text = $"v{version}";
         _currentVersion = version;
         MenuUpdateOnStartup.IsChecked = _updateSettings.CheckOnStartup;
-        BuildLanguageMenu();
+        UpdateLanguagePill();
         BuildShareButtons();
     }
 
@@ -138,6 +138,10 @@ public partial class MainWindow : Window
         BusySpinner.Visibility = _busyCount > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+#if !DEBUG
+    private static bool s_startupCheckDone;
+#endif
+
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         RefreshPending();
@@ -145,7 +149,8 @@ public partial class MainWindow : Window
 
         // WinPE runs from a RAM disk (nothing would survive a restart) and usually has no network; debug builds are the dev's own.
 #if !DEBUG
-        if (_updateSettings.CheckOnStartup && !_isWinPe) _ = CheckForUpdateAsync(manual: false);
+        if (_updateSettings.CheckOnStartup && !_isWinPe && !s_startupCheckDone) _ = CheckForUpdateAsync(manual: false);
+        s_startupCheckDone = true;   // a window rebuilt for a language change must not check again
 #endif
         await LoadDisksAsync();
     }
@@ -201,39 +206,77 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>Help > Language: Automatic (follow Windows), English and every file found in the Languages folder.</summary>
-    private void BuildLanguageMenu()
+    /// <summary>Name shown on the status-bar language pill: the language in use (also when it was chosen by "Automatic").</summary>
+    private void UpdateLanguagePill()
     {
-        string current = string.IsNullOrWhiteSpace(_updateSettings.Language) ? "auto" : _updateSettings.Language;
-        void Add(string code, string name, bool translate)
-        {
-            var item = new MenuItem
-            {
-                Header = translate ? Loc.T(name) : name,
-                Tag = LocUi.NoLoc,
-                IsCheckable = true,
-                IsChecked = string.Equals(code, current, StringComparison.OrdinalIgnoreCase),
-            };
-            item.Click += (_, _) => ChangeLanguage(code);
-            MenuLanguage.Items.Add(item);
-        }
-
-        Add("auto", "Automatic (Windows language)", translate: true);
-        Add("en", "English", translate: false);
-        foreach (var language in Loc.Available())
-            if (!language.Code.Equals("en", StringComparison.OrdinalIgnoreCase)) Add(language.Code, language.Name, translate: false);
+        string name = Loc.Available().FirstOrDefault(l => l.Code.Equals(Loc.Code, StringComparison.OrdinalIgnoreCase))?.Name ?? "English";
+        TxtLanguage.Text = name;
+        BtnLanguage.ToolTip = Loc.T("Language");
     }
 
+    /// <summary>Menu above the pill: Automatic (follow Windows), English and every file found in the Languages folder.</summary>
+    private void BtnLanguage_Click(object sender, RoutedEventArgs e)
+    {
+        string current = string.IsNullOrWhiteSpace(_updateSettings.Language) ? "auto" : _updateSettings.Language;
+        var menu = new ContextMenu { PlacementTarget = BtnLanguage, Placement = System.Windows.Controls.Primitives.PlacementMode.Top, MinWidth = 190 };
+
+        void Add(string code, string name, string? note)
+        {
+            bool selected = string.Equals(code, current, StringComparison.OrdinalIgnoreCase);
+            var item = new MenuItem
+            {
+                Header = name,
+                InputGestureText = note ?? "",
+                Tag = LocUi.NoLoc,
+                FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal,
+                Icon = selected
+                    ? new TextBlock { Text = "\uE73E", FontFamily = new FontFamily("Segoe MDL2 Assets"), Foreground = (Brush)FindResource("Accent"), Width = double.NaN }
+                    : null,
+            };
+            item.Click += (_, _) => ChangeLanguage(code);
+            menu.Items.Add(item);
+        }
+
+        Add("auto", Loc.T("Automatic (Windows language)"), null);
+        menu.Items.Add(new Separator());
+        Add("en", "English", "en");
+        foreach (var language in Loc.Available())
+            if (!language.Code.Equals("en", StringComparison.OrdinalIgnoreCase)) Add(language.Code, language.Name, language.Code);
+        menu.IsOpen = true;
+    }
+
+    /// <summary>
+    /// Switches the language right away: the pending queue is cleared, the window is rebuilt in the new language and the
+    /// old one is closed. Every other window is modal, so this can only be reached from the main window.
+    /// </summary>
     private void ChangeLanguage(string code)
     {
+        if (_operationsRunning)
+        {
+            MessageBox.Show(this, Loc.T("Disk operations are running. Wait until they finish (or cancel them) before closing FreePartition."),
+                Loc.T("Operations in progress"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+        }
+
         _updateSettings.Language = code;
-        bool saved = _updateSettings.Save(UpdateSettings.DefaultPath);
-        MenuLanguage.Items.Clear();
-        BuildLanguageMenu();
-        MessageBox.Show(this,
-            saved ? Loc.T("The language will change the next time you start FreePartition.")
-                  : Loc.T("Could not save the setting. It applies only until you close FreePartition."),
-            Loc.T("Language"), MessageBoxButton.OK, saved ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        if (!_updateSettings.Save(UpdateSettings.DefaultPath))
+            MessageBox.Show(this, Loc.T("Could not save the setting. It applies only until you close FreePartition."),
+                Loc.T("Language"), MessageBoxButton.OK, MessageBoxImage.Warning);
+
+        _queue.Clear();
+        Loc.Load(code);
+
+        var bounds = WindowState == WindowState.Maximized ? RestoreBounds : new Rect(Left, Top, Width, Height);
+        var state = WindowState;
+        var replacement = new MainWindow
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = bounds.Left, Top = bounds.Top, Width = bounds.Width, Height = bounds.Height,
+            WindowState = state,
+        };
+        Application.Current.MainWindow = replacement;   // so the app keeps running when this window closes
+        replacement.Show();
+        Close();
     }
 
     private async void MenuCheckUpdates_Click(object sender, RoutedEventArgs e) => await CheckForUpdateAsync(manual: true);
@@ -392,7 +435,7 @@ public partial class MainWindow : Window
         foreach (var disk in disks)
         {
             var line = new Grid();
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(138) });   // wide enough for "Bring online" in longer languages
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             // Disk name, style and size straight on the frame, like Disk Management.
@@ -1746,19 +1789,19 @@ public partial class MainWindow : Window
 
         var disk = _disks.FirstOrDefault(d => d.Index == p.DiskIndex);
         var partition = disk?.Partitions.FirstOrDefault(x => x.Number == p.PartitionNumber);
-        new PropertiesWindow(p, disk, partition) { Owner = this }.Show();
+        new PropertiesWindow(p, disk, partition) { Owner = this }.ShowDialog();
     }
 
     private void OpVerifyWipe_Click(object sender, RoutedEventArgs e)
     {
         if (Selected is { Unallocated: false, Letter: not null } p)
-            new VerifyWipeWindow(p) { Owner = this }.Show();
+            new VerifyWipeWindow(p) { Owner = this }.ShowDialog();
     }
 
     private void OpClusterMap_Click(object sender, RoutedEventArgs e)
     {
         if (Selected is { Unallocated: false, Letter: not null } p)
-            new ClusterMapWindow(p) { Owner = this }.Show();
+            new ClusterMapWindow(p) { Owner = this }.ShowDialog();
     }
 
     /// <summary>Parses a size field (bytes, invariant culture); empty = extend to the maximum.</summary>
@@ -1777,9 +1820,18 @@ public partial class MainWindow : Window
 
     // ------------------------------------------------------------------ Pending operations
 
+    /// <summary>Apply is available only with pending operations and nothing running; the badge shows how many are queued.</summary>
+    private void UpdateApplyButton()
+    {
+        int pending = _queue.Pending.Count;
+        BtnApplyOperations.IsEnabled = pending > 0 && !_operationsRunning;
+        BtnApplyOperations.Tag = pending > 0 ? pending.ToString(CultureInfo.CurrentCulture) : null;
+    }
+
     private void RefreshPending()
     {
         PendingList.ItemsSource = _queue.Pending.Select((op, i) => new QueueItem(i + 1, op)).ToList();
+        UpdateApplyButton();
     }
 
     private void BtnUndo_Click(object sender, RoutedEventArgs e)
@@ -1960,7 +2012,7 @@ public partial class MainWindow : Window
     private void ToggleOperations(bool running)
     {
         _operationsRunning = running;
-        BtnApplyOperations.IsEnabled = !running;
+        UpdateApplyButton();
         BtnUndo.IsEnabled = !running;
         BtnClearQueue.IsEnabled = !running;
         BtnCancelOperations.IsEnabled = running;
@@ -1978,13 +2030,13 @@ public partial class MainWindow : Window
             _ => null
         };
         var window = new RecoveryWindow(initial) { Owner = this };
-        window.Show();
+        window.ShowDialog();
     }
 
     private void OpRecoverPartitions_Click(object sender, RoutedEventArgs e)
     {
         if (_disks.Count == 0) return;
-        new LostPartitionsWindow(_disks, Selected?.DiskIndex ?? _disks[0].Index, TryQueue) { Owner = this }.Show();
+        new LostPartitionsWindow(_disks, Selected?.DiskIndex ?? _disks[0].Index, TryQueue) { Owner = this }.ShowDialog();
     }
 
     private void MenuShowLog_Changed(object sender, RoutedEventArgs e)
