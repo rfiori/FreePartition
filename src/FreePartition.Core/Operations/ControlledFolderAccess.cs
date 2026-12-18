@@ -1,3 +1,4 @@
+using FreePartition.Core.Localization;
 using System.Text.RegularExpressions;
 
 namespace FreePartition.Core.Operations;
@@ -12,12 +13,12 @@ public static class ControlledFolderAccess
     /// <summary>Opens the Ransomware protection page of Windows Security.</summary>
     public const string SettingsUri = "windowsdefender://ransomwareprotection";
 
-    public const string Steps =
-        "1. Open Windows Security > Virus & threat protection.\n" +
-        "2. Under Ransomware protection, click Manage ransomware protection.\n" +
-        "3. Click \"Allow an app through Controlled folder access\".\n" +
-        "4. Click Add an allowed app > Browse all apps, and choose FreePartition.exe.\n\n" +
-        "(If Windows already blocked it, Windows Security > Protection history > \"Allow on device\" does the same.)";
+    public static string Steps =>
+        Loc.T("1. Open Windows Security > Virus & threat protection.") + "\n" +
+        Loc.T("2. Under Ransomware protection, click Manage ransomware protection.") + "\n" +
+        Loc.T("3. Click \"Allow an app through Controlled folder access\".") + "\n" +
+        Loc.T("4. Click Add an allowed app > Browse all apps, and choose FreePartition.exe.") + "\n\n" +
+        Loc.T("(If Windows already blocked it, Windows Security > Protection history > \"Allow on device\" does the same.)");
 
     // Only characters a real install path has: the path goes into a PowerShell string.
     private static readonly Regex SafePath = new(@"^[A-Za-z]:\\[\p{L}\p{N} _\-\.\\\(\)]+$", RegexOptions.Compiled);

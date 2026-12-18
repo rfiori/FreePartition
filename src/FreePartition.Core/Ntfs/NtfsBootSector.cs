@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Ntfs;
 
@@ -16,11 +17,11 @@ public sealed record NtfsBootSector(
     public static NtfsBootSector Read(ReadOnlySpan<byte> sector)
     {
         if (sector.Length < 512)
-            throw new InvalidDataException("Incomplete boot sector.");
+            throw new InvalidDataException(Loc.T("Incomplete boot sector."));
 
         // OEM ID "NTFS    " at offset 0x03
         if (sector[3] != (byte)'N' || sector[4] != (byte)'T' || sector[5] != (byte)'F' || sector[6] != (byte)'S')
-            throw new InvalidDataException("The volume is not NTFS (the MFT scan only works on NTFS).");
+            throw new InvalidDataException(Loc.T("The volume is not NTFS (the MFT scan only works on NTFS)."));
 
         int bytesPerSector = BinaryPrimitives.ReadUInt16LittleEndian(sector[0x0B..]);
         int sectorsPerCluster = sector[0x0D];
@@ -40,7 +41,7 @@ public sealed record NtfsBootSector(
             : 1 << -clustersPerRecord;
 
         if (recordSize < 512 || recordSize > 65536)
-            throw new InvalidDataException("Invalid MFT record size.");
+            throw new InvalidDataException(Loc.T("Invalid MFT record size."));
 
         return new NtfsBootSector(bytesPerSector, sectorsPerCluster, totalSectors, mftCluster, recordSize);
     }

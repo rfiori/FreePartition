@@ -70,7 +70,7 @@
             </DataGrid.RowStyle>
             <DataGrid.Columns>
                 <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="50" />
-                <DataGridTextColumn Header="Attribute" Binding="{Binding Name}" Width="*" />
+                <DataGridTextColumn Header="Attribute" Binding="{Binding DisplayName}" Width="*" />
                 <DataGridTextColumn Header="Current" Binding="{Binding Current}" Width="70" />
                 <DataGridTextColumn Header="Worst" Binding="{Binding Worst}" Width="70" />
                 <DataGridTextColumn Header="Threshold" Binding="{Binding Threshold}" Width="80" />

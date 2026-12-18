@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Disks;
 
@@ -142,10 +143,10 @@ public sealed partial class DriveLayout
     private LayoutPartition FindExpected(int partitionNumber, long expectedOffset, long expectedLength)
     {
         var current = Partitions.Cast<LayoutPartition?>().FirstOrDefault(p => p!.Value.Number == partitionNumber)
-                      ?? throw new InvalidOperationException($"Partition {partitionNumber} was not found on the disk.");
+                      ?? throw new InvalidOperationException(Loc.T("Partition {0} was not found on the disk.", partitionNumber));
 
         if (current.Offset != expectedOffset || current.Length != expectedLength)
-            throw new InvalidOperationException("The partition changed since the move was queued. Refresh the disks and queue it again.");
+            throw new InvalidOperationException(Loc.T("The partition changed since the move was queued. Refresh the disks and queue it again."));
         return current;
     }
 
@@ -183,16 +184,16 @@ public sealed partial class DriveLayout
     public byte[] WithAddedPartition(long offset, long length, int typeCode, int sectorSize)
     {
         if (sectorSize <= 0 || offset % sectorSize != 0 || length <= 0 || length % sectorSize != 0)
-            throw new InvalidOperationException("The partition does not start and end on a sector boundary of this disk.");
+            throw new InvalidOperationException(Loc.T("The partition does not start and end on a sector boundary of this disk."));
 
         long end = offset + length;
         long first = IsGpt ? Math.Max(UsableStart, FirstUsableOffset) : sectorSize;
         if (offset < first || end > UsableEnd)
-            throw new InvalidOperationException("The partition is outside the usable area of the disk.");
+            throw new InvalidOperationException(Loc.T("The partition is outside the usable area of the disk."));
         foreach (var other in Partitions)
         {
             if (offset < other.Offset + other.Length && other.Offset < end)
-                throw new InvalidOperationException($"The partition overlaps partition {other.Number}.");
+                throw new InvalidOperationException(Loc.T("The partition overlaps partition {0}.", other.Number));
         }
 
         int count = (int)BinaryPrimitives.ReadUInt32LittleEndian(_data.AsSpan(4));
@@ -202,7 +203,7 @@ public sealed partial class DriveLayout
         if (IsGpt)
         {
             if (count + 1 > BinaryPrimitives.ReadUInt32LittleEndian(_data.AsSpan(40)))
-                throw new InvalidOperationException("The partition table of this disk is full.");
+                throw new InvalidOperationException(Loc.T("The partition table of this disk is full."));
             _data.AsSpan(0, HeaderSize + count * EntrySize).CopyTo(copy);
             BinaryPrimitives.WriteUInt32LittleEndian(copy.AsSpan(4), (uint)(count + 1));
         }
@@ -213,7 +214,7 @@ public sealed partial class DriveLayout
             slot = Enumerable.Range(0, count)
                 .FirstOrDefault(i => BinaryPrimitives.ReadInt64LittleEndian(copy.AsSpan(HeaderSize + i * EntrySize + 16)) <= 0, -1);
             if (slot < 0)
-                throw new InvalidOperationException("The disk already has four partitions, the most an MBR disk holds.");
+                throw new InvalidOperationException(Loc.T("The disk already has four partitions, the most an MBR disk holds."));
         }
 
         var entry = copy.AsSpan(HeaderSize + slot * EntrySize, EntrySize);
@@ -245,7 +246,7 @@ public sealed partial class DriveLayout
     public PartitionIdentity IdentityOf(int partitionNumber)
     {
         var current = Partitions.Cast<LayoutPartition?>().FirstOrDefault(p => p!.Value.Number == partitionNumber)
-                      ?? throw new InvalidOperationException($"Partition {partitionNumber} was not found on the disk.");
+                      ?? throw new InvalidOperationException(Loc.T("Partition {0} was not found on the disk.", partitionNumber));
         var entry = _data.AsSpan(HeaderSize + current.Index * EntrySize, EntrySize);
         return IsGpt
             ? new PartitionIdentity(current.Offset, current.Length, new Guid(entry.Slice(GptTypeOffset, 16)),

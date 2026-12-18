@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
@@ -19,10 +20,24 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // The language must be in place before the first window is created.
+        FreePartition.Core.Localization.Loc.Load(FreePartition.Core.Updates.UpdateSettings.Load(FreePartition.Core.Updates.UpdateSettings.DefaultPath).Language);
         base.OnStartup(e);
         FreePartition.Core.Updates.UpdateService.CleanUpOldFiles(AppContext.BaseDirectory);   // left by the previous update
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnWindowLoaded));
         EventManager.RegisterClassHandler(typeof(Window), UIElement.KeyDownEvent, new KeyEventHandler(OnWindowKeyDown));
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        // For translators: FREEPARTITION_LOC_REPORT=<file> writes the texts that had no translation in this run.
+        string? report = Environment.GetEnvironmentVariable("FREEPARTITION_LOC_REPORT");
+        if (!string.IsNullOrEmpty(report) && FreePartition.Core.Localization.Loc.MissingKeys is { Count: > 0 } missing)
+        {
+            try { File.WriteAllLines(report, missing.Order(StringComparer.Ordinal)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        base.OnExit(e);
     }
 
     /// <summary>
@@ -40,6 +55,8 @@ public partial class App : Application
     /// <summary>Child windows get a dark blue title bar; the main window keeps the system one.</summary>
     private static void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
+        if (sender is Window loaded) LocUi.Apply(loaded);
+
         if (sender is not Window { Owner: not null } window) return;
 
         // The caption color needs Windows 11; on older versions the call just fails and the title bar stays as is.

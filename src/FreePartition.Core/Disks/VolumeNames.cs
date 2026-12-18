@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Disks;
 
@@ -23,7 +24,7 @@ public static partial class VolumeNames
     public static bool IsGuidPath(string? text) => NormalizeGuidPath(text) is not null;
 
     /// <summary>The volume as a message names it: "D:" for a letter, "the selected volume" for a GUID path.</summary>
-    public static string Describe(string volume) => IsGuidPath(volume) ? "the selected volume" : $"{volume}:";
+    public static string Describe(string volume) => IsGuidPath(volume) ? Loc.T("the selected volume") : $"{volume}:";
 
     /// <summary>
     /// Whether <paramref name="folder"/> is on <paramref name="volume"/> (a letter or GUID path), so nothing is written

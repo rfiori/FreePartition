@@ -1,3 +1,4 @@
+using FreePartition.Core.Localization;
 using FreePartition.Core.Disks;
 
 namespace FreePartition.Core.Operations;
@@ -14,18 +15,14 @@ public sealed record ConvertPartitionStyle(
     ILayoutConverter? Converter = null) : DiskOperation
 {
     public static string WarningFor(DiskPartitionStyle target) =>
-        "Only the partition table is rewritten; the partitions and their files stay where they are. The drives are locked " +
-        "while it runs, so close every program using them. " +
+        Loc.T("Only the partition table is rewritten; the partitions and their files stay where they are. The drives are locked while it runs, so close every program using them.") + " " +
         (target == DiskPartitionStyle.GPT
-            ? "A GPT disk boots only in UEFI mode, and the active flag and disk signature are dropped. "
-            : "An MBR disk holds at most four partitions and 2 TB, and the Microsoft Reserved partition is dropped. ") +
-        "Windows may change the drive letters (it tries to give them back), and anything that identifies the disk by " +
-        "its partition table, such as a boot loader or a backup job, has to be set up again. If the power fails during " +
-        "the few milliseconds the table is written, use Recover partitions to bring the partitions back. It cannot be " +
-        "canceled once started.";
+            ? Loc.T("A GPT disk boots only in UEFI mode, and the active flag and disk signature are dropped.")
+            : Loc.T("An MBR disk holds at most four partitions and 2 TB, and the Microsoft Reserved partition is dropped.")) + " " +
+        Loc.T("Windows may change the drive letters (it tries to give them back), and anything that identifies the disk by its partition table, such as a boot loader or a backup job, has to be set up again. If the power fails during the few milliseconds the table is written, use Recover partitions to bring the partitions back. It cannot be canceled once started.");
 
     public override string Description =>
-        $"Convert disk {DiskNumber} to {Target} (only the partition table is rewritten; the files are not touched)";
+        Loc.T("Convert disk {0} to {1} (only the partition table is rewritten; the files are not touched)", DiskNumber, Target);
 
     public override bool Destructive => true;
     public override bool ForbiddenOnSystemDrive => true;
@@ -36,14 +33,14 @@ public sealed record ConvertPartitionStyle(
     public override void Validate()
     {
         if (DiskNumber < 0)
-            throw new ArgumentException("Invalid disk number.");
+            throw new ArgumentException(Loc.T("Invalid disk number."));
         if (!Enum.IsDefined(Target))
-            throw new ArgumentException("Invalid partition style. Use MBR or GPT.");
+            throw new ArgumentException(Loc.T("Invalid partition style. Use MBR or GPT."));
         foreach (var mount in Mounts ?? [])
         {
             NormalizeLetter(mount.Letter);
             if (mount.Offset < 0)
-                throw new ArgumentException("Invalid partition position.");
+                throw new ArgumentException(Loc.T("Invalid partition position."));
         }
     }
 

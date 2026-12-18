@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using FreePartition.Core.Localization;
 using FreePartition.Core.Disks;
 using FreePartition.Core.Ntfs;
 using FreePartition.Core.Util;
@@ -45,7 +46,7 @@ public partial class ClusterMapWindow : Window
         TxtCell.Text = TxtDump.Text = "";
         Legend.Children.Clear();
         Bar.Value = 0;
-        TxtStatus.Text = "Sampling the volume...";
+        TxtStatus.Text = Loc.T("Sampling the volume...");
 
         var progress = new Progress<double>(p => Bar.Value = p);
         long length = checked((long)_row.Size);
@@ -62,16 +63,16 @@ public partial class ClusterMapWindow : Window
             _clusterBytes = clusterBytes;
             CellGrid.Map = map;
             ShowLegend(map);
-            TxtStatus.Text = $"Done. Each square is {ByteFormatter.Format((ulong)map.BytesPerCell)}.";
+            TxtStatus.Text = Loc.T("Done. Each square is {0}.", ByteFormatter.Format((ulong)map.BytesPerCell));
             Bar.Value = 1;
         }
         catch (OperationCanceledException)
         {
-            TxtStatus.Text = "Canceled.";
+            TxtStatus.Text = Loc.T("Canceled.");
         }
         catch (Exception ex)
         {
-            TxtStatus.Text = $"Could not scan: {ex.Message}";
+            TxtStatus.Text = Loc.T("Could not scan: {0}", ex.Message);
         }
         finally
         {
@@ -96,14 +97,22 @@ public partial class ClusterMapWindow : Window
         }
     }
 
+    private static string StateName(CellState state) => state switch
+    {
+        CellState.Zero => Loc.T("Zero"),
+        CellState.Data => Loc.T("Data"),
+        CellState.Unreadable => Loc.T("Unreadable"),
+        _ => state.ToString()
+    };
+
     private void ShowLegend(ClusterMap map)
     {
         Legend.Children.Clear();
         foreach (var (state, color, name) in new[]
                  {
-                     (CellState.Zero, "#BDEBDD", "Zero"),
-                     (CellState.Data, "#E8833A", "Data"),
-                     (CellState.Unreadable, "#C0392B", "Unreadable")
+                     (CellState.Zero, "#BDEBDD", StateName(CellState.Zero)),
+                     (CellState.Data, "#E8833A", StateName(CellState.Data)),
+                     (CellState.Unreadable, "#C0392B", StateName(CellState.Unreadable))
                  })
         {
             var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 16, 0) };
@@ -125,11 +134,11 @@ public partial class ClusterMapWindow : Window
         long start = _map.CellStart(cell), end = _map.CellEnd(cell);
         long dumpAt = _map.FirstDataOffset[cell] is >= 0 and var first ? first / DumpBytes * DumpBytes : start;
 
-        string where = $"Square {cell + 1:N0} of {_map.Cells:N0}  ·  bytes {start:N0} – {end:N0}";
+        string where = Loc.T("Square {0:N0} of {1:N0}  ·  bytes {2:N0} – {3:N0}", cell + 1, _map.Cells, start, end);
         if (_clusterBytes > 0)
-            where += $"  ·  clusters {start / _clusterBytes:N0} – {(end - 1) / _clusterBytes:N0}";
-        TxtCell.Text = $"{where}  ·  {_map.States[cell]}";
-        TxtDump.Text = "Reading...";
+            where += Loc.T("  ·  clusters {0:N0} – {1:N0}", start / _clusterBytes, (end - 1) / _clusterBytes);
+        TxtCell.Text = $"{where}  ·  {StateName(_map.States[cell])}";
+        TxtDump.Text = Loc.T("Reading...");
 
         try
         {
@@ -141,11 +150,11 @@ public partial class ClusterMapWindow : Window
                 return buffer[..got];
             });
 
-            TxtDump.Text = $"Offset {dumpAt:N0}\n" + (data.Length == 0 ? "(nothing could be read)" : FilePreviewReader.FormatHex(data));
+            TxtDump.Text = Loc.T("Offset {0:N0}\n", dumpAt) + (data.Length == 0 ? Loc.T("(nothing could be read)") : FilePreviewReader.FormatHex(data));
         }
         catch (Exception ex)
         {
-            TxtDump.Text = $"Could not read: {ex.Message}";
+            TxtDump.Text = Loc.T("Could not read: {0}", ex.Message);
         }
     }
 

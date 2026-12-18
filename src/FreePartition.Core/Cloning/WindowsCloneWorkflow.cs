@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using FreePartition.Core.Disks;
+using FreePartition.Core.Localization;
 using FreePartition.Core.Operations;
 using FreePartition.Core.Util;
 
@@ -18,15 +19,15 @@ public sealed record WindowsCloneResult(bool Success, string Message, IReadOnlyL
 public sealed partial class WindowsCloneWorkflow(
     ICommandExecutor executor, IPartitionCloner? cloner = null, Func<IReadOnlyCollection<char>>? usedLetters = null)
 {
-    public static readonly IReadOnlyList<string> StepTitles =
+    public static IReadOnlyList<string> StepTitles =>
     [
-        "Check the disks",
-        "Erase and initialize the destination disk",
-        "Create the boot partition",
-        "Copy the Windows partition",
-        "Copy the recovery partition",
-        "Write the boot files (bcdboot)",
-        "Verify the result"
+        Loc.T("Check the disks"),
+        Loc.T("Erase and initialize the destination disk"),
+        Loc.T("Create the boot partition"),
+        Loc.T("Copy the Windows partition"),
+        Loc.T("Copy the recovery partition"),
+        Loc.T("Write the boot files (bcdboot)"),
+        Loc.T("Verify the result")
     ];
 
     private const int StepCheck = 0, StepDisk = 1, StepBoot = 2, StepWindows = 3, StepRecovery = 4, StepBcd = 5, StepVerify = 6;
@@ -39,13 +40,12 @@ public sealed partial class WindowsCloneWorkflow(
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(destination);
         if (destination.Index == source.Disk.Index)
-            return "The destination must be a different disk than the one Windows is on.";
+            return Loc.T("The destination must be a different disk than the one Windows is on.");
 
         var plan = WindowsCloneLayout.Compute(source);
         if (!plan.FitsOn((long)destination.Size))
-            return $"Disk {destination.Index} is too small: the copy needs {ByteFormatter.Format(plan.RequiredBytes)} and the disk has " +
-                   $"{ByteFormatter.Format((long)destination.Size)}. Shrink the Windows partition in the main window first (Resize), " +
-                   "apply it, then open this window again.";
+            return Loc.T("Disk {0} is too small: the copy needs {1} and the disk has {2}. Shrink the Windows partition in the main window first (Resize), apply it, then open this window again.",
+                destination.Index, ByteFormatter.Format(plan.RequiredBytes), ByteFormatter.Format((long)destination.Size));
         return null;
     }
 
@@ -66,17 +66,20 @@ public sealed partial class WindowsCloneWorkflow(
         {
             // 1. Check
             Step(StepCheck, CloneStepState.Running);
-            if (CheckDestination(source, destination) is { } problem)
-                return Failed(StepCheck, problem);
+            if (CheckDestination(source, destination) is not null)
+                return Failed(StepCheck, () => CheckDestination(source, destination)!);
             var plan = WindowsCloneLayout.Compute(source);
             var letters = PickLetters(usedLetters?.Invoke() ?? DefaultUsedLetters(), source.Letter);
             if (letters is null)
-                return Failed(StepCheck, "There are not enough free drive letters.");
+                return Failed(StepCheck, () => Loc.T("There are not enough free drive letters."));
             char bootLetter = letters[0], windowsLetter = letters[1], recoveryLetter = letters[2], sourceRecoveryLetter = letters[3],
                  sourceBootLetter = letters[4];
-            log?.Report($"Source: {source.Description}.");
-            log?.Report($"Destination: disk {destination.Index} ({destination.Model}, {ByteFormatter.Format((long)destination.Size)}). " +
-                        $"Layout: {(plan.Uefi ? "GPT / UEFI" : "MBR / BIOS")}.");
+            using (Loc.English())
+            {
+                log?.Report($"Source: {source.Description}.");
+                log?.Report($"Destination: disk {destination.Index} ({destination.Model}, {ByteFormatter.Format((long)destination.Size)}). " +
+                            $"Layout: {(plan.Uefi ? "GPT / UEFI" : "MBR / BIOS")}.");
+            }
             Step(StepCheck, CloneStepState.Done);
 
             // 2. Erase and initialize
@@ -120,13 +123,13 @@ public sealed partial class WindowsCloneWorkflow(
                 plan.WindowsSize, destination.Index, plan.WindowsOffset, FileSystemFormat.NTFS, windowsLetter, cloner);
             var cloneResult = await clone.RunAsync(executor, clone.GenerateScript(), log, ct);
             if (!cloneResult.Success)
-                return Failed(StepWindows, Describe(cloneResult));
+                return Failed(StepWindows, () => Describe(cloneResult));
 
             // WinPE gives a new volume a letter of its own as soon as it appears, and the clone only adds the planned one
             // when there is none. Ask which letter the copy really has: every later step needs the right one.
             var letterResult = await executor.ExecuteAsync(WindowsLetterScript(destination.Index, plan.WindowsOffset, windowsLetter), ct);
             if (!letterResult.Success)
-                return Failed(StepWindows, Describe(letterResult));
+                return Failed(StepWindows, () => Describe(letterResult));
             if (LetterRegex().Match(letterResult.Output) is { Success: true } found)
             {
                 windowsLetter = char.ToUpperInvariant(found.Groups[1].Value[0]);
@@ -146,18 +149,12 @@ public sealed partial class WindowsCloneWorkflow(
                 if (recoveryError is null)
                 {
                     recoveryCopied = true;
-                    if (recoveryWarning is not null)
-                    {
-                        warnings.Add(recoveryWarning);
-                        log?.Report("Warning: " + recoveryWarning);
-                    }
+                    if (recoveryWarning is not null) AddWarning(recoveryWarning);
                     Step(StepRecovery, CloneStepState.Done);
                 }
                 else
                 {
-                    warnings.Add("The recovery partition was not copied: " + recoveryError +
-                                 " Windows starts without it; the \"Reset this PC\" and repair options will not work until it is recreated.");
-                    log?.Report("Warning: " + warnings[^1]);
+                    AddWarning(() => Loc.T("The recovery partition was not copied: {0} Windows starts without it; the \"Reset this PC\" and repair options will not work until it is recreated.", recoveryError()));
                     Step(StepRecovery, CloneStepState.Skipped);
                 }
             }
@@ -176,17 +173,15 @@ public sealed partial class WindowsCloneWorkflow(
                 // bcdboot can refuse a Windows it does not match (another architecture or an old version, such as
                 // Windows 7 from a recent WinPE). The source has its own boot files: copy them and repoint the boot store.
                 if (source.Boot is not { } sourceBoot)
-                    return Failed(StepBcd, bcdError + " The source has no boot partition to copy the boot files from.");
+                    return Failed(StepBcd, () => bcdError() + " " + Loc.T("The source has no boot partition to copy the boot files from."));
 
                 log?.Report("bcdboot failed; copying the boot files of the source instead...");
-                string? fallbackError = await RunScript(CopyBootFilesScript(source.Disk.Index, sourceBoot,
+                Func<string>? fallbackError = await RunScript(CopyBootFilesScript(source.Disk.Index, sourceBoot,
                     sourceBootLetter, windowsLetter, bootLetter, plan.Uefi), log, ct);
                 if (fallbackError is not null)
-                    return Failed(StepBcd, bcdError + "\nCopying the source's boot files failed too: " + fallbackError);
+                    return Failed(StepBcd, () => bcdError() + "\n" + Loc.T("Copying the source's boot files failed too: {0}", fallbackError()));
 
-                warnings.Add("bcdboot could not write the boot files (" + FirstLine(bcdError) + "). The boot files of the source " +
-                             "were copied and its boot store was repointed to the new disk instead.");
-                log?.Report("Warning: " + warnings[^1]);
+                AddWarning(() => Loc.T("bcdboot could not write the boot files ({0}). The boot files of the source were copied and its boot store was repointed to the new disk instead.", FirstLine(bcdError())));
             }
             Step(StepBcd, CloneStepState.Done);
 
@@ -197,33 +192,39 @@ public sealed partial class WindowsCloneWorkflow(
             var entry = await executor.ExecuteAsync(VerifyEntryScript(windowsLetter, bootLetter, plan.Uefi), ct);
             if (!entry.Success)
             {
-                warnings.Add("The boot entry could not be read back to confirm it points to the copy. " + Describe(entry));
-                log?.Report("Warning: " + warnings[^1]);
+                AddWarning(() => Loc.T("The boot entry could not be read back to confirm it points to the copy. {0}", Describe(entry)));
             }
             else if (!string.IsNullOrWhiteSpace(entry.Output)) log?.Report(entry.Output.Trim());
             Step(StepVerify, CloneStepState.Done);
 
-            string done = $"Windows was copied to disk {destination.Index}." +
-                          (recoveryCopied ? "" : " (Without the recovery partition.)") +
-                          " Shut down, remove or disconnect the old disk if you want to test the copy, and start from the new one." +
-                          (plan.Uefi ? " The computer must boot in UEFI mode." : " The computer must boot in BIOS (legacy) mode.");
+            string done = Loc.T("Windows was copied to disk {0}.", destination.Index) +
+                          (recoveryCopied ? "" : " " + Loc.T("(Without the recovery partition.)")) +
+                          " " + Loc.T("Shut down, remove or disconnect the old disk if you want to test the copy, and start from the new one.") +
+                          " " + (plan.Uefi ? Loc.T("The computer must boot in UEFI mode.") : Loc.T("The computer must boot in BIOS (legacy) mode."));
             return new WindowsCloneResult(true, done, warnings);
         }
         catch (OperationCanceledException)
         {
-            return Failed(current, "Canceled. The destination disk was erased and is incomplete; run the clone again before using it.");
+            return Failed(current, () => Loc.T("Canceled. The destination disk was erased and is incomplete; run the clone again before using it."));
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException
                                        or System.ComponentModel.Win32Exception)
         {
-            return Failed(current, ex.Message);
+            return Failed(current, () => ex.Message);
         }
 
-        WindowsCloneResult Failed(int step, string message)
+        // Shown and logged: the log gets the English text, the result the translated one.
+        WindowsCloneResult Failed(int step, Func<string> message)
         {
             stepChanged?.Invoke(step, CloneStepState.Failed);
-            log?.Report("Failed: " + message);
-            return new WindowsCloneResult(false, message, warnings);
+            using (Loc.English()) log?.Report("Failed: " + message());
+            return new WindowsCloneResult(false, message(), warnings);
+        }
+
+        void AddWarning(Func<string> warning)
+        {
+            warnings.Add(warning());
+            using (Loc.English()) log?.Report("Warning: " + warning());
         }
     }
 
@@ -233,7 +234,7 @@ public sealed partial class WindowsCloneWorkflow(
     /// Error is null when the recovery partition was created and copied (otherwise the reason it was not); Warning says
     /// when it was copied but the copied Windows could not be pointed to it.
     /// </summary>
-    private async Task<(string? Error, string? Warning)> CopyRecoveryAsync(
+    private async Task<(Func<string>? Error, Func<string>? Warning)> CopyRecoveryAsync(
         WindowsInstall source, PartitionInfo sourceRecovery, DiskInfo destination, WindowsClonePlan plan, long offset,
         char recoveryLetter, char sourceLetter, char windowsLetter, IProgress<string>? log, CancellationToken ct)
     {
@@ -266,17 +267,15 @@ public sealed partial class WindowsCloneWorkflow(
             "} finally { " + access.Remove + " }; " +
             RegisterRecoveryScript(recoveryLetter, windowsLetter);
         var result = await executor.ExecuteAsync(script, ct);
-        if (!result.Success) return (Describe(result), null);
+        if (!result.Success) return (() => Describe(result), null);
         if (!string.IsNullOrWhiteSpace(result.Output)) log?.Report(result.Output.Trim());
 
         // The files are on the new partition either way; only the registration in the copied Windows may be missing.
         var registration = RegistrationRegex().Match(result.Output);
         if (!registration.Success || registration.Groups[1].Value == "ok") return (null, null);
-        string why = registration.Groups[1].Value == "missing"
-            ? "reagentc.exe is not available in this WinPE"
-            : "reagentc.exe could not register it";
-        return (null, $"The recovery partition was copied, but it could not be registered in the copied Windows ({why}). " +
-                      "After starting from the new disk, open a Command Prompt as administrator and run: reagentc /enable");
+        bool missing = registration.Groups[1].Value == "missing";
+        return (null, () => Loc.T("The recovery partition was copied, but it could not be registered in the copied Windows ({0}). After starting from the new disk, open a Command Prompt as administrator and run: reagentc /enable",
+            missing ? Loc.T("reagentc.exe is not available in this WinPE") : Loc.T("reagentc.exe could not register it")));
     }
 
     [GeneratedRegex(@"FP-REAGENTC=(ok|missing|failed)")]
@@ -403,18 +402,18 @@ public sealed partial class WindowsCloneWorkflow(
     // ---------------------------------------------------------------- Helpers
 
     /// <summary>Runs a script; returns null when it worked, otherwise the message to show.</summary>
-    private async Task<string?> RunScript(string script, IProgress<string>? log, CancellationToken ct)
+    private async Task<Func<string>?> RunScript(string script, IProgress<string>? log, CancellationToken ct)
     {
         var result = await executor.ExecuteAsync(script, ct);
         if (!string.IsNullOrWhiteSpace(result.Output)) log?.Report(result.Output.Trim());
-        return result.Success ? null : Describe(result);
+        return result.Success ? null : () => Describe(result);
     }
 
     private static string Describe(CommandResult result)
     {
         string text = string.IsNullOrWhiteSpace(result.Error) ? result.Output : result.Error;
         text = text.Trim();
-        return text.Length == 0 ? $"The command failed (exit code {result.ExitCode})." : text;
+        return text.Length == 0 ? Loc.T("The command failed (exit code {0}).", result.ExitCode) : text;
     }
 
     private static IReadOnlyCollection<char> DefaultUsedLetters() =>

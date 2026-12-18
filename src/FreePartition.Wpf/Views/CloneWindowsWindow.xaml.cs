@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using FreePartition.Core.Cloning;
 using FreePartition.Core.Disks;
+using FreePartition.Core.Localization;
 using FreePartition.Core.Operations;
 using FreePartition.Core.Util;
 
@@ -29,10 +30,10 @@ public sealed class CloneStepRow(string title) : INotifyPropertyChanged
 
     public string Status => State switch
     {
-        CloneStepState.Running => "Running…",
+        CloneStepState.Running => Loc.T("Running…"),
         CloneStepState.Done => "OK",
-        CloneStepState.Skipped => "Skipped",
-        CloneStepState.Failed => "FAILED",
+        CloneStepState.Skipped => Loc.T("Skipped"),
+        CloneStepState.Failed => Loc.T("FAILED"),
         _ => "—"
     };
 
@@ -70,8 +71,8 @@ public partial class CloneWindowsWindow : Window
     private sealed record DestinationChoice(DiskInfo Disk)
     {
         public override string ToString() =>
-            $"Disk {Disk.Index} — {Disk.Model} · {ByteFormatter.Format((long)Disk.Size)} · {Disk.PartitionStyle}" +
-            (Disk.Partitions.Count > 0 ? $" · {Disk.Partitions.Count} partition(s) will be lost" : " · empty");
+            Loc.T("Disk {0} — {1} · {2} · {3}", Disk.Index, Disk.Model, ByteFormatter.Format((long)Disk.Size), Disk.PartitionStyle) +
+            (Disk.Partitions.Count > 0 ? Loc.T(" · {0} partition(s) will be lost", Disk.Partitions.Count) : Loc.T(" · empty"));
     }
 
     /// <param name="refresh">Called when the window closes after the disks were changed, so the main window reloads them.</param>
@@ -102,7 +103,7 @@ public partial class CloneWindowsWindow : Window
     {
         if (!_running) return;
         e.Cancel = true;
-        MessageBox.Show(this, "The copy is running. Click Cancel first and wait for it to stop.", Title,
+        MessageBox.Show(this, Loc.T("The copy is running. Click Cancel first and wait for it to stop."), Title,
             MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
@@ -132,25 +133,25 @@ public partial class CloneWindowsWindow : Window
 
         if (Source is not { } source)
         {
-            TxtPlan.Text = "No installed Windows was found on the disks.";
+            TxtPlan.Text = Loc.T("No installed Windows was found on the disks.");
             return;
         }
         var plan = WindowsCloneLayout.Compute(source);
         TxtPlan.Text =
-            $"The copy needs {ByteFormatter.Format(plan.RequiredBytes)}: " +
-            $"{(plan.Uefi ? "EFI system partition" : "System Reserved partition")} {ByteFormatter.Format(plan.BootSize)}, " +
-            $"Windows {ByteFormatter.Format(plan.WindowsSize)}" +
-            (plan.RecoveryOffset is null ? "" : $", recovery {ByteFormatter.Format(plan.RecoverySize)}") +
-            (source.Recovery is null ? ". The source has no recovery partition." : ".");
+            Loc.T("The copy needs {0}: {1} {2}, Windows {3}", ByteFormatter.Format(plan.RequiredBytes),
+                plan.Uefi ? Loc.T("EFI system partition") : Loc.T("System Reserved partition"),
+                ByteFormatter.Format(plan.BootSize), ByteFormatter.Format(plan.WindowsSize)) +
+            (plan.RecoveryOffset is null ? "" : Loc.T(", recovery {0}", ByteFormatter.Format(plan.RecoverySize))) +
+            (source.Recovery is null ? Loc.T(". The source has no recovery partition.") : ".");
 
         if (Destination is not { } destination)
         {
-            ShowProblem("There is no other disk to copy to. Connect the destination disk and refresh the main window.");
+            ShowProblem(Loc.T("There is no other disk to copy to. Connect the destination disk and refresh the main window."));
             return;
         }
 
-        TxtErase.Text = $"I understand that disk {destination.Index} ({destination.Model}, " +
-                        $"{ByteFormatter.Format((long)destination.Size)}) will be erased.";
+        TxtErase.Text = Loc.T("I understand that disk {0} ({1}, {2}) will be erased.",
+            destination.Index, destination.Model, ByteFormatter.Format((long)destination.Size));
         if (WindowsCloneWorkflow.CheckDestination(source, destination) is { } problem)
         {
             ShowProblem(problem);
@@ -170,8 +171,8 @@ public partial class CloneWindowsWindow : Window
         if (Source is not { } source || Destination is not { } destination) return;
 
         var answer = MessageBox.Show(this,
-            $"Disk {destination.Index} ({destination.Model}, {ByteFormatter.Format((long)destination.Size)}) will be ERASED and " +
-            $"{source.Letter}: will be copied to it.\n\nThis cannot be undone. Continue?",
+            Loc.T("Disk {0} ({1}, {2}) will be ERASED and {3}: will be copied to it.\n\nThis cannot be undone. Continue?",
+                destination.Index, destination.Model, ByteFormatter.Format((long)destination.Size), source.Letter),
             Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Recovery;
 
@@ -150,7 +151,7 @@ public sealed partial record RecoveryProbe(
         }
 
         if (!values.TryGetValue("OFFSET", out var offsetText) || !long.TryParse(offsetText, NumberStyles.None, CultureInfo.InvariantCulture, out long offset))
-            throw new FormatException("The partition could not be read.");
+            throw new FormatException(Loc.T("The partition could not be read."));
 
         long? Number(string key) =>
             values.TryGetValue(key, out var text) && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out long n) ? n : null;

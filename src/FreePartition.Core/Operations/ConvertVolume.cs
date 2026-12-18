@@ -1,3 +1,4 @@
+using FreePartition.Core.Localization;
 namespace FreePartition.Core.Operations;
 
 /// <summary>
@@ -15,20 +16,16 @@ public sealed record ConvertVolume(char Drive, FileSystemFormat Target, char? St
     /// <summary>FAT32 stores a file size in 32 bits.</summary>
     public const long MaxFat32FileBytes = uint.MaxValue;
 
-    public const string ToNtfsWarning =
-        "The volume is dismounted during the conversion, so close every program that uses it. " +
-        "The conversion cannot be undone: NTFS → FAT32 means copying the files again.";
+    public static string ToNtfsWarning => Loc.T(
+        "The volume is dismounted during the conversion, so close every program that uses it. The conversion cannot be undone: NTFS → FAT32 means copying the files again.");
 
-    public const string ToFat32Warning =
-        "The files are copied to the staging drive, the volume is formatted as FAT32 and the files are copied back. " +
-        "If the power fails or the disk is unplugged after the format starts, the files exist only in the staging folder " +
-        "(\\FreePartition_Convert_<drive>) on the staging drive. FAT32 does not keep NTFS permissions, compression, " +
-        "encryption, alternate data streams or hard links, and cannot hold a file of 4 GB or more.";
+    public static string ToFat32Warning => Loc.T(
+        "The files are copied to the staging drive, the volume is formatted as FAT32 and the files are copied back. If the power fails or the disk is unplugged after the format starts, the files exist only in the staging folder (\\FreePartition_Convert_<drive>) on the staging drive. FAT32 does not keep NTFS permissions, compression, encryption, alternate data streams or hard links, and cannot hold a file of 4 GB or more.");
 
     public override string Description => Target == FileSystemFormat.NTFS
-        ? $"Convert {char.ToUpperInvariant(Drive)}: from FAT32 to NTFS (files are kept)"
-        : $"Convert {char.ToUpperInvariant(Drive)}: from NTFS to FAT32 (files are copied to " +
-          $"{(StagingDrive is { } s ? char.ToUpperInvariant(s) : '?')}: and back)";
+        ? Loc.T("Convert {0}: from FAT32 to NTFS (files are kept)", char.ToUpperInvariant(Drive))
+        : Loc.T("Convert {0}: from NTFS to FAT32 (files are copied to {1}: and back)",
+            char.ToUpperInvariant(Drive), StagingDrive is { } s ? char.ToUpperInvariant(s) : '?');
 
     public override bool Destructive => true;
     public override bool ForbiddenOnSystemDrive => true;
@@ -47,12 +44,12 @@ public sealed record ConvertVolume(char Drive, FileSystemFormat Target, char? St
                 break;
             case FileSystemFormat.FAT32:
                 if (StagingDrive is not { } staging)
-                    throw new ArgumentException("Choose a drive to hold the files while the volume is converted to FAT32.");
+                    throw new ArgumentException(Loc.T("Choose a drive to hold the files while the volume is converted to FAT32."));
                 if (NormalizeLetter(staging) == d)
-                    throw new ArgumentException("The staging drive must be a different drive from the one being converted.");
+                    throw new ArgumentException(Loc.T("The staging drive must be a different drive from the one being converted."));
                 break;
             default:
-                throw new ArgumentException("A volume can only be converted to NTFS or FAT32.");
+                throw new ArgumentException(Loc.T("A volume can only be converted to NTFS or FAT32."));
         }
     }
 

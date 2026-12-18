@@ -1,5 +1,6 @@
 using System.Buffers;
 using Microsoft.Win32.SafeHandles;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Disks;
 
@@ -21,10 +22,10 @@ public static class SectorCopier
     public static void EnsureSectorAligned(long source, long destination, long length, int sectorSize)
     {
         if (sectorSize <= 0 || (sectorSize & (sectorSize - 1)) != 0 || DefaultChunkBytes % sectorSize != 0)
-            throw new InvalidOperationException($"Unsupported sector size: {sectorSize} bytes.");
+            throw new InvalidOperationException(Loc.T("Unsupported sector size: {0} bytes.", sectorSize));
         if (source % sectorSize != 0 || destination % sectorSize != 0 || length % sectorSize != 0)
             throw new InvalidOperationException(
-                $"The partition or its destination is not on a {sectorSize}-byte sector boundary of this disk. Nothing was changed.");
+                Loc.T("The partition or its destination is not on a {0}-byte sector boundary of this disk. Nothing was changed.", sectorSize));
     }
 
     /// <param name="progress">Fraction done, 0 to 1.</param>
@@ -104,7 +105,7 @@ public static class SectorCopier
         while (total < destination.Length)
         {
             int n = RandomAccess.Read(disk, destination[total..], offset + total);
-            if (n == 0) throw new IOException("Unexpected end of the disk while copying.");
+            if (n == 0) throw new IOException(Loc.T("Unexpected end of the disk while copying."));
             total += n;
         }
     }

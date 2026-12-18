@@ -2,6 +2,7 @@ using System.Buffers;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Disks;
 
@@ -42,7 +43,7 @@ public sealed partial class RawVolume : IDisposable
         {
             string letter = (volume ?? "").Trim().TrimEnd('\\', ':').ToUpperInvariant();
             if (letter.Length != 1 || !char.IsAsciiLetter(letter[0]))
-                throw new ArgumentException("Enter a valid drive letter (e.g. C).", nameof(volume));
+                throw new ArgumentException(Loc.T("Enter a valid drive letter (e.g. C)."), nameof(volume));
             name = letter;
             device = $@"\\.\{letter}:";
         }
@@ -55,7 +56,7 @@ public sealed partial class RawVolume : IDisposable
             int error = Marshal.GetLastPInvokeError();
             handle.Dispose();
             throw new Win32Exception(error,
-                $"Could not open volume {VolumeNames.Describe(name)} (run as administrator).");
+                Loc.T("Could not open volume {0} (run as administrator).", VolumeNames.Describe(name)));
         }
 
         return new RawVolume(handle, name);

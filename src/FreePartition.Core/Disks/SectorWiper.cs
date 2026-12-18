@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Security.Cryptography;
 using Microsoft.Win32.SafeHandles;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Disks;
 
@@ -32,7 +33,7 @@ public static class SectorWiper
         if (!Enum.IsDefined(pattern))
             throw new ArgumentOutOfRangeException(nameof(pattern));
         if (verify && pattern != WipePattern.Zeros)
-            throw new ArgumentException("Only a wipe with zeros can be verified.", nameof(verify));
+            throw new ArgumentException(Loc.T("Only a wipe with zeros can be verified."), nameof(verify));
         if (start < 0 || length < 0 || chunkBytes <= 0 || chunkBytes % Math.Max(sectorSize, 1) != 0)
             throw new ArgumentOutOfRangeException(nameof(length), "Invalid range.");
         SectorCopier.EnsureSectorAligned(start, start, length, sectorSize);
@@ -68,7 +69,7 @@ public static class SectorWiper
                 ReadFully(handle, chunk, start + at);
                 int bad = chunk.IndexOfAnyExcept((byte)0);
                 if (bad >= 0)
-                    throw new IOException($"Verification failed: the byte at offset {start + at + bad:N0} is not zero.");
+                    throw new IOException(Loc.T("Verification failed: the byte at offset {0:N0} is not zero.", start + at + bad));
                 at += size;
                 done += size;
                 progress?.Report((double)done / work);
@@ -86,7 +87,7 @@ public static class SectorWiper
         while (total < destination.Length)
         {
             int n = RandomAccess.Read(handle, destination[total..], offset + total);
-            if (n == 0) throw new IOException("Unexpected end of the disk while verifying.");
+            if (n == 0) throw new IOException(Loc.T("Unexpected end of the disk while verifying."));
             total += n;
         }
     }

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Windows;
 using System.Windows.Media;
+using FreePartition.Core.Localization;
 using FreePartition.Core.Disks;
 using FreePartition.Core.Ntfs;
 using FreePartition.Core.Util;
@@ -40,12 +41,12 @@ public partial class VerifyWipeWindow : Window
         VerdictBox.Visibility = TxtDump.Visibility = TxtDumpTitle.Visibility = Visibility.Collapsed;
         TxtDetails.Text = "";
         Bar.Value = 0;
-        TxtStatus.Text = "Reading the volume...";
+        TxtStatus.Text = Loc.T("Reading the volume...");
 
         var progress = new Progress<double>(p =>
         {
             Bar.Value = p;
-            TxtStatus.Text = $"Reading the volume... {p:P0}";
+            TxtStatus.Text = Loc.T("Reading the volume... {0:P0}", p);
         });
         long length = checked((long)_row.Size);
 
@@ -71,11 +72,11 @@ public partial class VerifyWipeWindow : Window
         }
         catch (OperationCanceledException)
         {
-            TxtStatus.Text = "Canceled.";
+            TxtStatus.Text = Loc.T("Canceled.");
         }
         catch (Exception ex)
         {
-            TxtStatus.Text = $"Could not verify: {ex.Message}";
+            TxtStatus.Text = Loc.T("Could not verify: {0}", ex.Message);
         }
         finally
         {
@@ -89,14 +90,14 @@ public partial class VerifyWipeWindow : Window
     private void Show(WipeVerification r, byte[]? dump)
     {
         Bar.Value = 1;
-        TxtStatus.Text = "Done.";
+        TxtStatus.Text = Loc.T("Done.");
 
         (string text, string back, string border) = r.Verdict switch
         {
-            WipeVerdict.AllZeros => ("Wiped: every byte of the volume is zero.", "#E3F4E6", "#7CC48A"),
-            WipeVerdict.LooksRandom => ("Overwritten: the volume holds random-looking data and no file system signature.", "#E3F4E6", "#7CC48A"),
-            WipeVerdict.ResidualData => ("Not clean: data that is not zero is still on the volume.", "#FDE9E7", "#E39A93"),
-            _ => ("Inconclusive: the read stopped before the end of the volume.", "#FFF3CD", "#E0C060")
+            WipeVerdict.AllZeros => (Loc.T("Wiped: every byte of the volume is zero."), "#E3F4E6", "#7CC48A"),
+            WipeVerdict.LooksRandom => (Loc.T("Overwritten: the volume holds random-looking data and no file system signature."), "#E3F4E6", "#7CC48A"),
+            WipeVerdict.ResidualData => (Loc.T("Not clean: data that is not zero is still on the volume."), "#FDE9E7", "#E39A93"),
+            _ => (Loc.T("Inconclusive: the read stopped before the end of the volume."), "#FFF3CD", "#E0C060")
         };
         VerdictBox.Background = Brush(back);
         VerdictBox.BorderBrush = Brush(border);
@@ -104,26 +105,26 @@ public partial class VerifyWipeWindow : Window
         VerdictBox.Visibility = Visibility.Visible;
 
         var details = new StringBuilder();
-        details.AppendLine($"Volume size: {ByteFormatter.Format((ulong)r.Length)}  ({r.Length:N0} bytes)");
-        details.AppendLine($"Bytes read: {r.BytesScanned:N0}" + (r.Complete ? "" : $"  (stopped at {(double)r.BytesScanned / r.Length:P2})"));
-        details.AppendLine($"Bytes that are not zero: {r.NonZeroBytes:N0}");
-        details.AppendLine($"First non-zero byte: " + (r.FirstNonZeroOffset < 0 ? "none" : $"offset {r.FirstNonZeroOffset:N0} (0x{r.FirstNonZeroOffset:X})"));
-        details.AppendLine($"Chunks of 4 KB that are all zeros: {r.ZeroChunks:N0} of {r.Chunks:N0}  ({r.ZeroChunkFraction:P2})");
-        details.Append("File system signatures: ");
+        details.AppendLine(Loc.T("Volume size: {0}  ({1:N0} bytes)", ByteFormatter.Format((ulong)r.Length), r.Length));
+        details.AppendLine(Loc.T("Bytes read: {0:N0}", r.BytesScanned) + (r.Complete ? "" : Loc.T("  (stopped at {0:P2})", (double)r.BytesScanned / r.Length)));
+        details.AppendLine(Loc.T("Bytes that are not zero: {0:N0}", r.NonZeroBytes));
+        details.AppendLine(Loc.T("First non-zero byte: ") + (r.FirstNonZeroOffset < 0 ? Loc.T("none") : Loc.T("offset {0:N0} (0x{1:X})", r.FirstNonZeroOffset, r.FirstNonZeroOffset)));
+        details.AppendLine(Loc.T("Chunks of 4 KB that are all zeros: {0:N0} of {1:N0}  ({2:P2})", r.ZeroChunks, r.Chunks, r.ZeroChunkFraction));
+        details.Append(Loc.T("File system signatures: "));
         details.Append(r.Signatures.Count == 0
-            ? "none found"
+            ? Loc.T("none found")
             : string.Join(", ", r.Signatures.OrderBy(s => s.Key).Select(s => $"{s.Key} ×{s.Value:N0}")));
         if (r.Verdict == WipeVerdict.LooksRandom)
-            details.AppendLine().AppendLine().Append("Random data cannot be told apart from encrypted or compressed data, so this is a hint, not proof.");
+            details.AppendLine().AppendLine().Append(Loc.T("Random data cannot be told apart from encrypted or compressed data, so this is a hint, not proof."));
         if (r.Verdict == WipeVerdict.Incomplete)
-            details.AppendLine().AppendLine().Append("The volume may be smaller than the partition, or the disk returned a read error. Try again.");
+            details.AppendLine().AppendLine().Append(Loc.T("The volume may be smaller than the partition, or the disk returned a read error. Try again."));
         TxtDetails.Text = details.ToString();
 
         if (dump is { Length: > 0 })
         {
             TxtDump.Text = FilePreviewReader.FormatHex(dump);
             TxtDump.Visibility = TxtDumpTitle.Visibility = Visibility.Visible;
-            TxtDumpTitle.Text = $"First data found (sector at offset {r.FirstNonZeroOffset / DumpBytes * DumpBytes:N0})";
+            TxtDumpTitle.Text = Loc.T("First data found (sector at offset {0:N0})", r.FirstNonZeroOffset / DumpBytes * DumpBytes);
         }
         BtnCopy.IsEnabled = true;
     }
@@ -138,7 +139,7 @@ public partial class VerifyWipeWindow : Window
         try { Clipboard.SetText(text); }
         catch (System.Runtime.InteropServices.ExternalException)
         {
-            MessageBox.Show(this, "The clipboard is in use by another program. Try again.", "Verify wipe");
+            MessageBox.Show(this, Loc.T("The clipboard is in use by another program. Try again."), Loc.T("Verify wipe"));
         }
     }
 

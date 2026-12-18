@@ -1,3 +1,4 @@
+using FreePartition.Core.Localization;
 using FreePartition.Core.Disks;
 using FreePartition.Core.Util;
 
@@ -6,20 +7,25 @@ namespace FreePartition.Core.Operations;
 /// <summary>Texts and checks shared by the wipe operations.</summary>
 public static class Wipe
 {
-    public const string SsdWarning =
-        "On an SSD, overwriting cannot reach the spare cells the drive keeps for itself, so some old data may survive " +
-        "there. It is still enough for most uses; for the strongest guarantee use the manufacturer's Secure Erase tool.";
+    public static string SsdWarning => Loc.T(
+        "On an SSD, overwriting cannot reach the spare cells the drive keeps for itself, so some old data may survive there. It is still enough for most uses; for the strongest guarantee use the manufacturer's Secure Erase tool.");
 
     internal static void Validate(WipePattern pattern, bool verify)
     {
         if (!Enum.IsDefined(pattern))
-            throw new ArgumentException("Invalid wipe pattern. Use zeros or random data.");
+            throw new ArgumentException(Loc.T("Invalid wipe pattern. Use zeros or random data."));
         if (verify && pattern != WipePattern.Zeros)
-            throw new ArgumentException("Only a wipe with zeros can be verified.");
+            throw new ArgumentException(Loc.T("Only a wipe with zeros can be verified."));
     }
 
     internal static string Describe(WipePattern pattern, bool verify) =>
-        (pattern == WipePattern.Zeros ? "zeros" : "random data") + (verify ? ", verified" : "");
+        (pattern == WipePattern.Zeros ? Loc.T("zeros") : Loc.T("random data")) + (verify ? Loc.T(", verified") : "");
+
+    /// <summary>Always English: for scripts and other text that is not shown translated.</summary>
+    internal static string DescribeEnglish(WipePattern pattern, bool verify)
+    {
+        using (Loc.English()) return Describe(pattern, verify);
+    }
 }
 
 /// <summary>
@@ -32,27 +38,27 @@ public sealed record WipePartition(
     WipePattern Pattern = WipePattern.Zeros, bool Verify = false, IDiskWiper? Wiper = null) : DiskOperation
 {
     public override string Description =>
-        $"Wipe {char.ToUpperInvariant(Drive)}: ({ByteFormatter.Format(SizeBytes)}) with {Wipe.Describe(Pattern, Verify)} — " +
-        "ALL ITS DATA IS DESTROYED FOR GOOD";
+        Loc.T("Wipe {0}: ({1}) with {2} — ALL ITS DATA IS DESTROYED FOR GOOD",
+            char.ToUpperInvariant(Drive), ByteFormatter.Format(SizeBytes), Wipe.Describe(Pattern, Verify));
 
     public override bool Destructive => true;
     public override bool ForbiddenOnSystemDrive => true;
     public override IReadOnlyList<char> AffectedDrives => new[] { char.ToUpperInvariant(Drive) };
 
     public override string? Warning =>
-        $"Every file on {char.ToUpperInvariant(Drive)}: will be destroyed and cannot be recovered by any tool, " +
-        "including this one. The drive must not be in use. Canceling midway leaves it partly wiped and unusable.";
+        Loc.T("Every file on {0}: will be destroyed and cannot be recovered by any tool, including this one. The drive must not be in use. Canceling midway leaves it partly wiped and unusable.",
+            char.ToUpperInvariant(Drive));
 
     public override void Validate()
     {
         NormalizeLetter(Drive);
         if (DiskNumber < 0)
-            throw new ArgumentException("Invalid disk number.");
+            throw new ArgumentException(Loc.T("Invalid disk number."));
         if (PartitionNumber < 1)
-            throw new ArgumentException("Invalid partition number.");
+            throw new ArgumentException(Loc.T("Invalid partition number."));
         if (OffsetBytes < 0 || SizeBytes <= 0
             || OffsetBytes % DriveLayout.MinSectorSize != 0 || SizeBytes % DriveLayout.MinSectorSize != 0)
-            throw new ArgumentException("Invalid partition position.");
+            throw new ArgumentException(Loc.T("Invalid partition position."));
         Wipe.Validate(Pattern, Verify);
     }
 
@@ -62,7 +68,7 @@ public sealed record WipePartition(
         Validate();
         return $"# Not PowerShell (raw write in the app): lock and dismount {NormalizeLetter(Drive)}:, then overwrite " +
                $"its {SizeBytes} bytes (partition {PartitionNumber} at offset {OffsetBytes} on PhysicalDrive{DiskNumber}) " +
-               $"with {Wipe.Describe(Pattern, Verify)}";
+               $"with {Wipe.DescribeEnglish(Pattern, Verify)}";
     }
 
     public override async Task<CommandResult> RunAsync(
@@ -89,7 +95,7 @@ public sealed record WipeDisk(
     IReadOnlyList<char>? Drives = null, IDiskWiper? Wiper = null) : DiskOperation
 {
     public override string Description =>
-        $"Wipe the whole disk {DiskNumber} with {Wipe.Describe(Pattern, Verify)} — EVERY PARTITION AND FILE IS DESTROYED FOR GOOD";
+        Loc.T("Wipe the whole disk {0} with {1} — EVERY PARTITION AND FILE IS DESTROYED FOR GOOD", DiskNumber, Wipe.Describe(Pattern, Verify));
 
     public override bool Destructive => true;
     public override bool ForbiddenOnSystemDrive => true;
@@ -97,13 +103,13 @@ public sealed record WipeDisk(
         (Drives ?? Array.Empty<char>()).Select(char.ToUpperInvariant).ToArray();
 
     public override string? Warning =>
-        $"Every partition on disk {DiskNumber} will be deleted and every sector overwritten. Nothing on it can be " +
-        "recovered by any tool, including this one. Canceling midway leaves the disk partly wiped and blank.";
+        Loc.T("Every partition on disk {0} will be deleted and every sector overwritten. Nothing on it can be recovered by any tool, including this one. Canceling midway leaves the disk partly wiped and blank.",
+            DiskNumber);
 
     public override void Validate()
     {
         if (DiskNumber < 0)
-            throw new ArgumentException("Invalid disk number.");
+            throw new ArgumentException(Loc.T("Invalid disk number."));
         foreach (char drive in Drives ?? Array.Empty<char>())
             NormalizeLetter(drive);
         Wipe.Validate(Pattern, Verify);
@@ -115,7 +121,7 @@ public sealed record WipeDisk(
         return $"$d = Get-Disk -Number {DiskNumber}; " +
                $"if ($d.IsSystem -or $d.IsBoot) {{ throw 'Disk {DiskNumber} holds Windows and cannot be wiped.' }}; " +
                $"if ($d.PartitionStyle -ne 'RAW') {{ Clear-Disk -Number {DiskNumber} -RemoveData -RemoveOEM -Confirm:$false }}" +
-               $" # then the app overwrites every sector of PhysicalDrive{DiskNumber} with {Wipe.Describe(Pattern, Verify)}";
+               $" # then the app overwrites every sector of PhysicalDrive{DiskNumber} with {Wipe.DescribeEnglish(Pattern, Verify)}";
     }
 
     public override async Task<CommandResult> RunAsync(
@@ -143,16 +149,15 @@ public sealed record WipeDisk(
 public sealed record WipeFreeSpace(char Drive, WipePattern Pattern = WipePattern.Zeros, IDiskWiper? Wiper = null) : DiskOperation
 {
     public override string Description =>
-        $"Wipe the free space of {char.ToUpperInvariant(Drive)}: with {Wipe.Describe(Pattern, false)} — deleted files become unrecoverable";
+        Loc.T("Wipe the free space of {0}: with {1} — deleted files become unrecoverable", char.ToUpperInvariant(Drive), Wipe.Describe(Pattern, false));
 
     public override bool Destructive => true;   // it destroys what deleted-file recovery could still bring back
     public override bool ForbiddenOnSystemDrive => true;
     public override IReadOnlyList<char> AffectedDrives => new[] { char.ToUpperInvariant(Drive) };
 
     public override string? Warning =>
-        $"{char.ToUpperInvariant(Drive)}: will be filled up completely for a while, so programs writing to it may fail " +
-        "until it finishes. Files deleted before will no longer be recoverable. Very small deleted files kept inside " +
-        "the NTFS file table are not reached.";
+        Loc.T("{0}: will be filled up completely for a while, so programs writing to it may fail until it finishes. Files deleted before will no longer be recoverable. Very small deleted files kept inside the NTFS file table are not reached.",
+            char.ToUpperInvariant(Drive));
 
     public override void Validate()
     {
@@ -165,7 +170,7 @@ public sealed record WipeFreeSpace(char Drive, WipePattern Pattern = WipePattern
     {
         Validate();
         return $"# Not PowerShell (done in the app): fill {NormalizeLetter(Drive)}:\\{FreeSpaceWiper.FileName} with " +
-               $"{Wipe.Describe(Pattern, false)} until the drive is full, flush it, then delete it";
+               $"{Wipe.DescribeEnglish(Pattern, false)} until the drive is full, flush it, then delete it";
     }
 
     public override async Task<CommandResult> RunAsync(

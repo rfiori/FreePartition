@@ -1,5 +1,6 @@
 using System.Text;
 using FreePartition.Core.Disks;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Ntfs;
 
@@ -44,7 +45,7 @@ public static class FilePreviewReader
     public static FilePreview Read(ScanResult result, DeletedFile file)
     {
         if (!file.IsRecoverable)
-            throw new InvalidOperationException("This file has no readable data (compressed, encrypted or empty).");
+            throw new InvalidOperationException(Loc.T("This file has no readable data (compressed, encrypted or empty)."));
 
         var kind = KindOf(file.Name);
         int limit = kind switch

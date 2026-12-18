@@ -22,32 +22,170 @@
                 </Style>
             </Viewbox.Style>
             <Canvas Width="24" Height="24">
-                <Path Fill="{StaticResource Accent}" Opacity="0.45"
+                <Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}, FallbackValue={StaticResource Accent}}" Opacity="0.45"
                       Data="M9,9 H15 V15 H9 Z M16,9 H22 V15 H16 Z M9,16 H15 V22 H9 Z M16,16 H22 V22 H16 Z" />
-                <Path Fill="{StaticResource Accent}" Stroke="White" StrokeThickness="0.9"
+                <Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}, FallbackValue={StaticResource Accent}}" Stroke="White" StrokeThickness="0.9"
                       Data="M1,1 H7 V7 H1 Z M8,1 H14 V7 H8 Z M1,8 H7 V14 H1 Z M8,8 H14 V14 H8 Z" />
             </Canvas>
         </Viewbox>
 
-        <!-- Toolbar button: icon on top, small text below -->
-        <Style x:Key="ToolbarButton" TargetType="Button">
+        <!-- Toolbar palette: one filled primary (Apply), two tinted main actions, gray tools -->
+        <SolidColorBrush x:Key="AccentHover" Color="#285F90" />
+        <SolidColorBrush x:Key="AccentPressed" Color="#214F78" />
+        <SolidColorBrush x:Key="TbDisabledFg" Color="#A0A7AE" />
+        <SolidColorBrush x:Key="TbDisabledBg" Color="#F0F2F4" />
+        <SolidColorBrush x:Key="UndoFg" Color="#9A5B00" />
+        <SolidColorBrush x:Key="UndoHover" Color="#FFF4E0" />
+        <SolidColorBrush x:Key="UndoPressed" Color="#FCE4BD" />
+        <SolidColorBrush x:Key="RefreshFg" Color="#0F6C7A" />
+        <SolidColorBrush x:Key="RefreshHover" Color="#E2F3F5" />
+        <SolidColorBrush x:Key="RefreshPressed" Color="#C7E7EB" />
+        <SolidColorBrush x:Key="ToolFg" Color="#5F6B76" />
+        <SolidColorBrush x:Key="ToolHover" Color="#F0F2F4" />
+        <SolidColorBrush x:Key="ToolPressed" Color="#E3E7EB" />
+
+        <!-- Toolbar button base: icon on top, small text below. The variants change Background/Foreground only. -->
+        <Style x:Key="ToolbarButtonBase" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{StaticResource Accent}" />
             <Setter Property="Padding" Value="10,4" />
             <Setter Property="Margin" Value="2,0" />
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="3"
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="{StaticResource TbDisabledFg}" />
+                    <Setter Property="Cursor" Value="Arrow" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Secondary tools (Recover files, Disk health, Clone Windows) -->
+        <Style x:Key="ToolbarButton" TargetType="Button" BasedOn="{StaticResource ToolbarButtonBase}">
+            <Setter Property="Foreground" Value="{StaticResource ToolFg}" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource ToolHover}" />
+                    <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{StaticResource ToolPressed}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="{StaticResource TbDisabledFg}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Undo: warm, reversible -->
+        <Style x:Key="UndoToolbarButton" TargetType="Button" BasedOn="{StaticResource ToolbarButtonBase}">
+            <Setter Property="Foreground" Value="{StaticResource UndoFg}" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource UndoHover}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{StaticResource UndoPressed}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="{StaticResource TbDisabledFg}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Refresh: neutral / info -->
+        <Style x:Key="RefreshToolbarButton" TargetType="Button" BasedOn="{StaticResource ToolbarButtonBase}">
+            <Setter Property="Foreground" Value="{StaticResource RefreshFg}" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource RefreshHover}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{StaticResource RefreshPressed}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="{StaticResource TbDisabledFg}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Apply: filled primary with a count badge (Tag = "3" shows it, Tag = null hides it) -->
+        <Style x:Key="PrimaryToolbarButton" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource Accent}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Padding" Value="12,4" />
+            <Setter Property="Margin" Value="2,0,4,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border Background="{TemplateBinding Background}" CornerRadius="4"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="Badge" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                    Margin="0,-5,-5,0" MinWidth="16" Height="16" Padding="4,0"
+                                    CornerRadius="8" Background="White" BorderBrush="White" BorderThickness="1.5"
+                                    IsHitTestVisible="False">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="3" ShadowDepth="0.5" Opacity="0.3" />
+                                </Border.Effect>
+                                <TextBlock Text="{TemplateBinding Tag}" FontSize="9" FontWeight="Bold"
+                                           Foreground="{StaticResource Accent}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="{x:Null}">
+                                <Setter TargetName="Badge" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Badge" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource AccentHover}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{StaticResource AccentPressed}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Background" Value="{StaticResource TbDisabledBg}" />
+                    <Setter Property="Foreground" Value="{StaticResource TbDisabledFg}" />
+                    <Setter Property="Cursor" Value="Arrow" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Rounded "pill" button of the status bar (language) -->
+        <Style x:Key="LanguagePill" TargetType="Button">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="12" Padding="10,3">
+                            <ContentPresenter VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bg" Property="Background" Value="{StaticResource Hover}" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.4" />
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{StaticResource Accent}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -371,25 +509,25 @@
             <StackPanel x:Name="ToolbarShareIcons" DockPanel.Dock="Right" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="12,0,6,0" />
             <StackPanel Orientation="Horizontal">
-                <Button x:Name="BtnUndo" Style="{StaticResource ToolbarButton}" ToolTip="Undo the last pending operation"
-                        Click="BtnUndo_Click">
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE7A7;" FontSize="22" Width="Auto" HorizontalAlignment="Center" />
-                        <TextBlock Text="Undo" FontSize="10" HorizontalAlignment="Center" Margin="0,2,0,0" />
-                    </StackPanel>
-                </Button>
-                <Button x:Name="BtnApplyOperations" Style="{StaticResource ToolbarButton}" ToolTip="Apply the pending operations"
+                <Button x:Name="BtnApplyOperations" Style="{StaticResource PrimaryToolbarButton}" ToolTip="Apply the pending operations"
                         Click="BtnApplyOperations_Click">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE73E;" FontSize="22" Width="Auto" HorizontalAlignment="Center" />
-                        <TextBlock Text="Apply" FontSize="10" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE73E;" FontSize="18" Width="Auto" HorizontalAlignment="Center" />
+                        <TextBlock Text="Apply" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,2,0,0" />
                     </StackPanel>
                 </Button>
-                <Button x:Name="BtnRefreshDisks" Style="{StaticResource ToolbarButton}" ToolTip="Reload disks and partitions"
+                <Button x:Name="BtnUndo" Style="{StaticResource UndoToolbarButton}" ToolTip="Undo the last pending operation"
+                        Click="BtnUndo_Click">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE7A7;" FontSize="18" Width="Auto" HorizontalAlignment="Center" />
+                        <TextBlock Text="Undo" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="BtnRefreshDisks" Style="{StaticResource RefreshToolbarButton}" ToolTip="Reload disks and partitions"
                         Click="BtnRefreshDisks_Click">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE72C;" FontSize="22" Width="Auto" HorizontalAlignment="Center" />
-                        <TextBlock Text="Refresh" FontSize="10" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE72C;" FontSize="18" Width="Auto" HorizontalAlignment="Center" />
+                        <TextBlock Text="Refresh" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,2,0,0" />
                     </StackPanel>
                 </Button>
 
@@ -398,21 +536,21 @@
                 <Button Style="{StaticResource ToolbarButton}" ToolTip="Look for deleted files on an NTFS drive"
                         Click="BtnRecoverFiles_Click">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="22" Width="Auto" HorizontalAlignment="Center" />
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" FontSize="18" Width="Auto" HorizontalAlignment="Center" />
                         <TextBlock Text="Recover files" FontSize="10" HorizontalAlignment="Center" Margin="0,2,0,0" />
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource ToolbarButton}" ToolTip="Check the S.M.A.R.T. health of the disks"
                         Click="BtnDiskHealth_Click">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE95E;" FontSize="22" Width="Auto" HorizontalAlignment="Center" />
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE95E;" FontSize="18" Width="Auto" HorizontalAlignment="Center" />
                         <TextBlock Text="Disk health" FontSize="10" HorizontalAlignment="Center" Margin="0,2,0,0" />
                     </StackPanel>
                 </Button>
                 <Button x:Name="BtnCloneWindows" Style="{StaticResource ToolbarButton}" Click="MenuCloneWindows_Click"
                         ToolTip="Copy an installed Windows to another disk, with its boot files. Runs from the FreePartition WinPE USB drive.">
                     <StackPanel>
-                        <ContentControl Content="{StaticResource CloneWindowsIcon}" Width="22" Height="22" HorizontalAlignment="Center" />
+                        <ContentControl Content="{StaticResource CloneWindowsIcon}" Width="18" Height="18" HorizontalAlignment="Center" />
                         <TextBlock Text="Clone Windows" FontSize="10" HorizontalAlignment="Center" Margin="0,2,0,0" />
                     </StackPanel>
                 </Button>
@@ -466,8 +604,19 @@
                     <StackPanel x:Name="FooterShareIcons" Orientation="Horizontal" />
                 </StackPanel>
 
-                <TextBlock x:Name="TxtVersion" Grid.Column="2" HorizontalAlignment="Right" Foreground="#777777"
-                           Margin="12,0,0,0" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <!-- Language pill: opens a menu with Automatic, English and the files in the Languages folder (see BtnLanguage_Click) -->
+                    <Button x:Name="BtnLanguage" Style="{StaticResource LanguagePill}" Click="BtnLanguage_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE774;" Width="Auto" FontSize="13"
+                                       Foreground="{StaticResource Accent}" Margin="0,0,6,0" />
+                            <TextBlock x:Name="TxtLanguage" Tag="noloc" VerticalAlignment="Center" FontSize="12" Foreground="#444444" />
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE70E;" Width="Auto" FontSize="8"
+                                       Foreground="#777777" Margin="6,1,0,0" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock x:Name="TxtVersion" Foreground="#777777" Margin="12,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -705,20 +854,31 @@
                     <StackPanel Grid.Row="4" Margin="8">
                         <!-- Simulation on = safe (amber); off = changes are real (red) -->
                         <CheckBox x:Name="ChkSimulation" IsChecked="True" FontWeight="Bold">
-                            <TextBlock>
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Text" Value="Simulation (does not execute)" />
-                                        <Setter Property="Foreground" Value="#C26A00" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsChecked, ElementName=ChkSimulation}" Value="False">
-                                                <Setter Property="Text" Value="REAL MODE: changes the disk!" />
-                                                <Setter Property="Foreground" Value="#C62828" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
+                            <Grid>
+                                <TextBlock Text="Simulation (does not execute)" Foreground="#C26A00">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsChecked, ElementName=ChkSimulation}" Value="False">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="REAL MODE: changes the disk!" Foreground="#C62828">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsChecked, ElementName=ChkSimulation}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
                         </CheckBox>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <Button x:Name="BtnClearQueue" Content="Undo all" Padding="10,3" Click="BtnClearQueue_Click" />

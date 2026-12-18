@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Security.Cryptography;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Disks;
 
@@ -31,7 +32,7 @@ public static class FreeSpaceWiper
         File.SetAttributes(file.SafeFileHandle, FileAttributes.Hidden | FileAttributes.Temporary);
         if (pattern == WipePattern.Zeros && File.GetAttributes(file.SafeFileHandle).HasFlag(FileAttributes.Compressed))
             throw new InvalidOperationException(
-                "The root folder of the drive is compressed, so zeros would take no space. Use random data instead.");
+                Loc.T("The root folder of the drive is compressed, so zeros would take no space. Use random data instead."));
 
         return Fill(file, pattern, free, progress, ct);
     }

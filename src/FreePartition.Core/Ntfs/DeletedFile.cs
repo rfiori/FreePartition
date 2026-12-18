@@ -1,4 +1,5 @@
 using FreePartition.Core.Util;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Ntfs;
 
@@ -33,12 +34,12 @@ public sealed record DeletedFile(
 
     public string ChanceText => Chance switch
     {
-        RecoveryChance.High => "High",
-        RecoveryChance.Medium => "Medium",
-        RecoveryChance.Low => "Low",
-        RecoveryChance.Overwritten => "Overwritten (zeros)",
-        RecoveryChance.Carved => "Carved (unverified)",
-        _ => "Unavailable"
+        RecoveryChance.High => Loc.T("High"),
+        RecoveryChance.Medium => Loc.T("Medium"),
+        RecoveryChance.Low => Loc.T("Low"),
+        RecoveryChance.Overwritten => Loc.T("Overwritten (zeros)"),
+        RecoveryChance.Carved => Loc.T("Carved (unverified)"),
+        _ => Loc.T("Unavailable")
     };
 
     /// <summary>There is data to read, so it can be previewed (even if it is only zeros).</summary>

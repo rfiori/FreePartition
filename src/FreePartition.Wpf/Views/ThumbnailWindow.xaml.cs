@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using FreePartition.Core.Localization;
 using FreePartition.Core.Ntfs;
 using FreePartition.Core.Util;
 
@@ -65,7 +66,7 @@ public partial class ThumbnailWindow : Window
         BtnPrev.IsEnabled = _pageIndex > 0;
         BtnNext.IsEnabled = _pageIndex < PageCount - 1;
         int first = _pageItems.Count == 0 ? 0 : _pageIndex * PageSize + 1;
-        TxtPage.Text = $"Page {_pageIndex + 1:N0} / {PageCount:N0} ({first:N0}–{_pageIndex * PageSize + _pageItems.Count:N0})";
+        TxtPage.Text = Loc.T("Page {0:N0} / {1:N0} ({2:N0}–{3:N0})", _pageIndex + 1, PageCount, first, _pageIndex * PageSize + _pageItems.Count);
 
         _pageCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
         _ = LoadThumbnailsAsync(_pageItems, _pageCts.Token);
@@ -89,7 +90,7 @@ public partial class ThumbnailWindow : Window
     }
 
     private void UpdateSummary() =>
-        TxtSummary.Text = $"{_items.Count:N0} item(s) — {_items.Count(i => i.IsChecked):N0} checked";
+        TxtSummary.Text = Loc.T("{0:N0} item(s) — {1:N0} checked", _items.Count, _items.Count(i => i.IsChecked));
 
     /// <summary>The files read ahead of the decoders: a few at a time, so a long list of large photos does not fill the memory.</summary>
     private readonly record struct Work(ThumbnailItem Item, byte[] Bytes);
@@ -113,8 +114,8 @@ public partial class ThumbnailWindow : Window
                 if (token.IsCancellationRequested) return;
                 if (thumbnail is not null || error is not null) item.SetThumbnail(thumbnail, error);   // else keep the cell's own text
                 TxtStatus.Text = count < pageItems.Count
-                    ? $"Loading thumbnails... {count:N0} / {pageItems.Count:N0}"
-                    : $"{count:N0} thumbnail(s) loaded.";
+                    ? Loc.T("Loading thumbnails... {0:N0} / {1:N0}", count, pageItems.Count)
+                    : Loc.T("{0:N0} thumbnail(s) loaded.", count);
             });
         }
 
@@ -138,12 +139,12 @@ public partial class ThumbnailWindow : Window
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
                     {
-                        Finished(item, null, "Damaged or overwritten");
+                        Finished(item, null, Loc.T("Damaged or overwritten"));
                         continue;
                     }
 
                     if (bytes is null)
-                        Finished(item, null, FilePreviewReader.HasIcon(item.File.Name) ? "No icon" : "Too large to preview");
+                        Finished(item, null, FilePreviewReader.HasIcon(item.File.Name) ? Loc.T("No icon") : Loc.T("Too large to preview"));
                     else
                         await queue.Writer.WriteAsync(new Work(item, bytes), token);
                 }
@@ -178,7 +179,7 @@ public partial class ThumbnailWindow : Window
         try
         {
             if (FilePreviewReader.HasIcon(file.Name))
-                return PeIconExtractor.Extract(bytes) is { } ico ? (IconDecoder.Largest(ico), null) : (null, "No icon");
+                return PeIconExtractor.Extract(bytes) is { } ico ? (IconDecoder.Largest(ico), null) : (null, Loc.T("No icon"));
 
             using var stream = new MemoryStream(bytes);
             var bitmap = new BitmapImage();
@@ -193,7 +194,7 @@ public partial class ThumbnailWindow : Window
         catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or FileFormatException
                                        or IOException or UnauthorizedAccessException or ArgumentException)
         {
-            return (null, "Damaged or overwritten");
+            return (null, Loc.T("Damaged or overwritten"));
         }
     }
 
@@ -278,14 +279,14 @@ public sealed class ThumbnailItem : INotifyPropertyChanged
     private readonly Action<ThumbnailItem> _onChecked;
     private bool _isChecked;
     private BitmapSource? _thumbnail;
-    private string _placeholder = "Loading...";
+    private string _placeholder = Loc.T("Loading...");
 
     public ThumbnailItem(DeletedFile file, bool isChecked, Action<ThumbnailItem> onChecked)
     {
         File = file;
         _isChecked = isChecked && file.CanRecover;
         _onChecked = onChecked;
-        if (!file.CanRecover) _placeholder = "Overwritten";
+        if (!file.CanRecover) _placeholder = Loc.T("Overwritten");
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -321,7 +322,7 @@ public sealed class ThumbnailItem : INotifyPropertyChanged
     {
         if (_thumbnail is null) return;
         _thumbnail = null;
-        _placeholder = "Loading...";
+        _placeholder = Loc.T("Loading...");
         Notify(nameof(Thumbnail));
         Notify(nameof(Placeholder));
     }

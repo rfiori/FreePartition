@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using FreePartition.Core.Localization;
 using FreePartition.Core.Util;
 
 namespace FreePartition.Wpf;
@@ -58,7 +59,7 @@ public sealed class ResizeMoveBar : StackPanel
         _firstAligned = (Math.Max(regionStart, DriveFirstUsable) + MiB - 1) / MiB * MiB;
 
         _block.Title = title;
-        _bracket.Text = $"Available space: {ByteFormatter.Format(Math.Max(0, _regionEnd - _regionStart))}";
+        _bracket.Text = Loc.T("Available space: {0}", ByteFormatter.Format(Math.Max(0, _regionEnd - _regionStart)));
         _handleLeft.Visibility = canMove ? Visibility.Visible : Visibility.Collapsed;
 
         Canvas.SetTop(_block, BarVisuals.BlockTop);
@@ -226,8 +227,8 @@ public sealed class ResizeMoveBar : StackPanel
 
     private void Refresh()
     {
-        _before.Text = $"Free before: {ByteFormatter.Format(Math.Max(0, FreeBefore))}";
-        _after.Text = $"Free after: {ByteFormatter.Format(Math.Max(0, FreeAfter))}";
+        _before.Text = Loc.T("Free before: {0}", ByteFormatter.Format(Math.Max(0, FreeBefore)));
+        _after.Text = Loc.T("Free after: {0}", ByteFormatter.Format(Math.Max(0, FreeAfter)));
         _block.Subtitle = ByteFormatter.Format(_size);
         _block.Fraction = _size > 0 ? (double)_used / _size : 0;
 

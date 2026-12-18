@@ -1,4 +1,5 @@
 using System.Windows;
+using FreePartition.Core.Localization;
 using FreePartition.Core.Operations;
 using FreePartition.Core.Util;
 
@@ -42,10 +43,10 @@ public partial class ResizeMoveDialog : Window
         _currentSize = size;
         long data = Math.Min(dataBytes, size);
 
-        TxtDescription.Text = $"Drive {drive}: — current size {ByteFormatter.Format(size)}";
+        TxtDescription.Text = Loc.T("Drive {0}: — current size {1}", drive, ByteFormatter.Format(size));
         TxtHint.Text = moveBlocked is null
-            ? "Drag the partition to move it, or drag its left or right edge to shrink or extend it from that side."
-            : "Drag the right edge to shrink or extend the partition.";
+            ? Loc.T("Drag the partition to move it, or drag its left or right edge to shrink or extend it from that side.")
+            : Loc.T("Drag the right edge to shrink or extend the partition.");
         if (moveBlocked is not null)
         {
             TxtMoveNote.Text = moveBlocked;
@@ -55,16 +56,13 @@ public partial class ResizeMoveDialog : Window
         // Windows' minimum can be far above the files' size: unmovable files block shrinking past them.
         if (minSize - data > UnmovableNoteThreshold)
         {
-            TxtLimit.Text =
-                $"Windows allows shrinking {drive}: by only {ByteFormatter.Format(size - minSize)}, even though " +
-                $"{ByteFormatter.Format(size - data)} is free. Files Windows cannot move (page file, hibernation " +
-                "file, System Restore snapshots, the MFT) sit near the end of the partition.\n\n" +
-                "To free more, temporarily turn off hibernation (powercfg /h off), the page file and System Restore " +
-                "for this drive, restart, and try again.";
+            TxtLimit.Text = Loc.T(
+                "Windows allows shrinking {0}: by only {1}, even though {2} is free. Files Windows cannot move (page file, hibernation file, System Restore snapshots, the MFT) sit near the end of the partition.\n\nTo free more, temporarily turn off hibernation (powercfg /h off), the page file and System Restore for this drive, restart, and try again.",
+                drive, ByteFormatter.Format(size - minSize), ByteFormatter.Format(size - data));
             LimitNote.Visibility = Visibility.Visible;
         }
 
-        TxtWarning.Text = $"⚠ Moving: {MovePartition.PowerLossWarning}";
+        TxtWarning.Text = Loc.T("⚠ Moving: {0}", MovePartition.PowerLossWarning);
 
         _bar = new ResizeMoveBar($"{drive}:", regionStart, regionEnd, start, size, data, minSize, moveBlocked is null);
         _bar.Changed += (_, _) => UpdateAll();
@@ -108,12 +106,12 @@ public partial class ResizeMoveDialog : Window
 
         var changes = new List<string>();
         long delta = _bar.Size - _currentSize;
-        if (delta > 0) changes.Add($"Extend by {ByteFormatter.Format(delta)}");
-        if (delta < 0) changes.Add($"Shrink by {ByteFormatter.Format(-delta)}");
+        if (delta > 0) changes.Add(Loc.T("Extend by {0}", ByteFormatter.Format(delta)));
+        if (delta < 0) changes.Add(Loc.T("Shrink by {0}", ByteFormatter.Format(-delta)));
         long shift = _bar.Start - _currentStart;
-        if (shift > 0) changes.Add($"Move {ByteFormatter.Format(shift)} to the right");
-        if (shift < 0) changes.Add($"Move {ByteFormatter.Format(-shift)} to the left");
-        TxtDelta.Text = changes.Count == 0 ? "No change" : string.Join("\n", changes);
+        if (shift > 0) changes.Add(Loc.T("Move {0} to the right", ByteFormatter.Format(shift)));
+        if (shift < 0) changes.Add(Loc.T("Move {0} to the left", ByteFormatter.Format(-shift)));
+        TxtDelta.Text = changes.Count == 0 ? Loc.T("No change") : string.Join("\n", changes);
 
         PowerWarning.Visibility = Moved ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -122,7 +120,7 @@ public partial class ResizeMoveDialog : Window
     {
         if (!Moved && !Resized)
         {
-            MessageBox.Show(this, "The partition was not changed.", Title);
+            MessageBox.Show(this, Loc.T("The partition was not changed."), Title);
             return;
         }
         DialogResult = true;

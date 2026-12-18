@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using FreePartition.Core.Disks;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Ntfs;
 
@@ -32,9 +33,9 @@ public sealed class DeletedFileScanner
         // 2) Record 0 ($MFT): its data runs say where the whole MFT is (it may be fragmented)
         var buffer0 = ReadBytes(volume, boot.MftStartCluster * boot.BytesPerCluster, recordSize);
         var mft0 = MftParser.Parse(buffer0, 0)
-                   ?? throw new InvalidDataException("Invalid or corrupted $MFT record.");
+                   ?? throw new InvalidDataException(Loc.T("Invalid or corrupted $MFT record."));
         if (mft0.Runs.Count == 0)
-            throw new InvalidDataException("Could not locate the MFT data.");
+            throw new InvalidDataException(Loc.T("Could not locate the MFT data."));
 
         var mftReader = new RunReader(volume, mft0.Runs, boot.BytesPerCluster, mft0.RealSize);
         long totalRecords = mftReader.Size / recordSize;
@@ -130,7 +131,7 @@ public sealed class DeletedFileScanner
             done++;
             if (done % 128 == 0 || done == candidates.Count)
                 progress?.Report(new ScanProgress(analyzed, totalRecords, files.Count,
-                    $"Checking whether the data was overwritten... {done:N0} of {candidates.Count:N0}"));
+                    Loc.T("Checking whether the data was overwritten... {0:N0} of {1:N0}", done, candidates.Count)));
         }
     }
 
@@ -225,7 +226,7 @@ public sealed class DeletedFileScanner
     {
         var data = new byte[size];
         if (volume.Read(offset, data) < size)
-            throw new IOException("Incomplete read from the volume.");
+            throw new IOException(Loc.T("Incomplete read from the volume."));
         return data;
     }
 }

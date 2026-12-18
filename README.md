@@ -74,6 +74,7 @@ Requires Windows 10 / 11 (64-bit). To copy Windows to another disk you also need
 - [Safety](#safety)
 - [Known limitations](#known-limitations)
 - [Build from source](#build-from-source)
+- [Languages](#languages)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -437,11 +438,29 @@ dotnet sln add src/FreePartition.Core src/FreePartition.Wpf tests/FreePartition.
 
 </details>
 
+## Languages
+
+The interface is in English and can be translated without a new release: a language is a JSON file in the
+`Languages` folder next to `FreePartition.exe` (or in `%LocalAppData%\FreePartition\Languages`). It is chosen in
+the language button in the footer; the default (*Automatic*) follows the Windows display language and falls back to English.
+
+```json
+{ "name": "Italiano", "strings": { "Add to queue": "Aggiungi alla coda" } }
+```
+
+- The English text is the key. A text missing from the file is shown in English, so a partial translation works.
+- Keep the placeholders (`{0}`, `{1:N0}`) of the English text; a translation whose placeholders differ is ignored.
+- The operations log, the log file and the operation descriptions stay in English.
+- To start a new language, run `FP_LOC_WRITE_KEYS=<file> dotnet test --filter Dump_keys_when_requested` (PowerShell:
+  `:FP_LOC_WRITE_KEYS="<file>"`) to get a template with every key, or run the app with
+  `FREEPARTITION_LOC_REPORT=<file>` to list the texts that had no translation. Send the file in a pull request.
+- Bundled files (`de`, `es`, `fr`, `it`, `pt-BR`, `ru`, `zh-CN`) are checked by `dotnet test`: a new English text needs its entry in each of them.
+
 ## Contributing
 
 Issues and pull requests are welcome.
 
-- Everything in the repository is written in **US English**: identifiers, comments, UI text,
+- Everything in the repository is written in **US English**, except the translation files in `Languages`: identifiers, comments, UI text,
   log messages, tests, docs and commit messages.
 - Keep the logic in `FreePartition.Core` and testable without a real disk; the UI only calls Core.
 - `dotnet build` must produce no new warnings, and `dotnet test` must pass.

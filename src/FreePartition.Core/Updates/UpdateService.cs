@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Updates;
 
@@ -121,9 +122,9 @@ public sealed class UpdateService
     /// </summary>
     public async Task<string> DownloadAsync(ReleaseInfo release, IProgress<double>? progress, CancellationToken ct = default)
     {
-        if (!release.CanInstall) throw new InvalidOperationException("This release has no installable package.");
+        if (!release.CanInstall) throw new InvalidOperationException(Loc.T("This release has no installable package."));
         if (!IsTrustedDownloadUrl(release.AssetUrl!) || !IsTrustedDownloadUrl(release.ChecksumsUrl!))
-            throw new InvalidOperationException("The download link is not a FreePartition release file.");
+            throw new InvalidOperationException(Loc.T("The download link is not a FreePartition release file."));
 
         string work = Path.Combine(Path.GetTempPath(), "FreePartition-update-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
@@ -131,12 +132,12 @@ public sealed class UpdateService
         {
             string sums = await ReadTextAsync(release.ChecksumsUrl!, ct).ConfigureAwait(false);
             string expected = FindChecksum(sums, release.AssetName!)
-                              ?? throw new InvalidDataException($"{ChecksumsFileName} has no hash for {release.AssetName}.");
+                              ?? throw new InvalidDataException(Loc.T("SHA256SUMS.txt has no hash for {0}.", release.AssetName));
 
             string zip = Path.Combine(work, release.AssetName!);
             string actual = await DownloadFileAsync(release.AssetUrl!, zip, progress, ct).ConfigureAwait(false);
             if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("The downloaded file does not match its SHA-256. The update was discarded.");
+                throw new InvalidDataException(Loc.T("The downloaded file does not match its SHA-256. The update was discarded."));
 
             string files = Path.Combine(work, "files");
             ZipFile.ExtractToDirectory(zip, files);   // refuses entries that would land outside the folder
@@ -155,7 +156,7 @@ public sealed class UpdateService
         using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength > MaxChecksumsBytes)
-            throw new InvalidDataException($"{ChecksumsFileName} is too large.");
+            throw new InvalidDataException(Loc.T("SHA256SUMS.txt is too large."));
         return await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
     }
 
@@ -166,7 +167,7 @@ public sealed class UpdateService
         response.EnsureSuccessStatusCode();
 
         long? total = response.Content.Headers.ContentLength;
-        if (total > MaxDownloadBytes) throw new InvalidDataException("The update file is unexpectedly large.");
+        if (total > MaxDownloadBytes) throw new InvalidDataException(Loc.T("The update file is unexpectedly large."));
 
         using var hash = SHA256.Create();
         await using var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
@@ -180,7 +181,7 @@ public sealed class UpdateService
             hash.TransformBlock(buffer, 0, read, null, 0);
             await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
             done += read;
-            if (done > MaxDownloadBytes) throw new InvalidDataException("The update file is unexpectedly large.");
+            if (done > MaxDownloadBytes) throw new InvalidDataException(Loc.T("The update file is unexpectedly large."));
             if (total > 0) progress?.Report((double)done / total.Value);
         }
         hash.TransformFinalBlock([], 0, 0);

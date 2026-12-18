@@ -1,5 +1,6 @@
 using Microsoft.Win32.SafeHandles;
 using static FreePartition.Core.Disks.DiskIo;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Disks;
 
@@ -45,11 +46,11 @@ public sealed class PhysicalDiskWiper : IDiskWiper
             {
                 // Fail closed: if we cannot tell where Windows lives, nothing gets wiped.
                 throw new InvalidOperationException(
-                    $"Could not find out which disk holds {what} ({letter}:): {ex.Message}. Nothing was changed.", ex);
+                    Loc.T("Could not find out which disk holds {0} ({1}:): {2}. Nothing was changed.", what, letter, ex.Message), ex);
             }
             if (disks.Contains(diskNumber))
                 throw new InvalidOperationException(
-                    $"Disk {diskNumber} holds {what} ({letter}:), so it cannot be wiped. Nothing was changed.");
+                    Loc.T("Disk {0} holds {1} ({2}:), so it cannot be wiped. Nothing was changed.", diskNumber, what, letter));
         }
     }
 
@@ -68,14 +69,14 @@ public sealed class PhysicalDiskWiper : IDiskWiper
         if (extents.Count != 1 || extents[0].Disk != request.DiskNumber
             || extents[0].Start != request.Offset || extents[0].Length != request.Length)
             throw new InvalidOperationException(
-                $"{letter}: is not the partition that was selected (the disks changed). Refresh and queue the wipe again.");
+                Loc.T("{0}: is not the partition that was selected (the disks changed). Refresh and queue the wipe again.", letter));
 
         progress?.Report($"Locking {letter}: ...");
         if (!Control(volume, FsctlLockVolume))
             throw new InvalidOperationException(
-                $"Could not lock {letter}: — something is using it. Close every program using the drive and try again.");
+                Loc.T("Could not lock {0}: — something is using it. Close every program using the drive and try again.", letter));
         if (!Control(volume, FsctlDismountVolume))
-            throw new InvalidOperationException($"Could not dismount {letter}:.");
+            throw new InvalidOperationException(Loc.T("Could not dismount {0}:.", letter));
         Control(volume, FsctlAllowExtendedDasdIo);   // the volume's last sectors lie past what the file system reports
 
         Overwrite(volume, request.Length, request.Pattern, request.Verify, sectorSize, letter, progress, ct);
@@ -122,7 +123,7 @@ public sealed class PhysicalDiskWiper : IDiskWiper
         catch (UnauthorizedAccessException) when (!wroteSomething)
         {
             throw new InvalidOperationException(
-                PhysicalDiskMover.WriteBlockedMessage("queue the wipe again", letter ?? '?'));
+                PhysicalDiskMover.WriteBlockedMessage(Loc.T("queue the wipe again"), letter ?? '?'));
         }
     }
 
@@ -144,7 +145,7 @@ public sealed class PhysicalDiskWiper : IDiskWiper
         foreach (var (drive, what) in ProtectedDrives())
         {
             if (drive == letter)
-                throw new InvalidOperationException($"{letter}: holds {what}, so it cannot be wiped. Nothing was changed.");
+                throw new InvalidOperationException(Loc.T("{0}: holds {1}, so it cannot be wiped. Nothing was changed.", letter, what));
         }
     }
 
