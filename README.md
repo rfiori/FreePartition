@@ -442,7 +442,7 @@ dotnet sln add src/FreePartition.Core src/FreePartition.Wpf tests/FreePartition.
 
 The interface is in English and can be translated without a new release: a language is a JSON file in the
 `Languages` folder next to `FreePartition.exe` (or in `%LocalAppData%\FreePartition\Languages`). It is chosen in
-**Help > Language**; the default (*Automatic*) follows the Windows display language and falls back to English.
+the language button in the footer; the default (*Automatic*) follows the Windows display language and falls back to English.
 
 ```json
 { "name": "Italiano", "strings": { "Add to queue": "Aggiungi alla coda" } }
@@ -454,7 +454,7 @@ The interface is in English and can be translated without a new release: a langu
 - To start a new language, run `FP_LOC_WRITE_KEYS=<file> dotnet test --filter Dump_keys_when_requested` (PowerShell:
   `:FP_LOC_WRITE_KEYS="<file>"`) to get a template with every key, or run the app with
   `FREEPARTITION_LOC_REPORT=<file>` to list the texts that had no translation. Send the file in a pull request.
-- Bundled files (`it`, `pt-BR`) are checked by `dotnet test`: a new English text needs its entry in each of them.
+- Bundled files (`de`, `es`, `fr`, `it`, `pt-BR`, `ru`, `zh-CN`) are checked by `dotnet test`: a new English text needs its entry in each of them.
 
 ## Contributing
 
