@@ -1,6 +1,7 @@
 using Microsoft.Win32.SafeHandles;
 using FreePartition.Core.Operations;
 using static FreePartition.Core.Disks.DiskIo;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Disks;
 
@@ -43,8 +44,7 @@ public sealed class PhysicalPartitionCloner : IPartitionCloner
             int destinationSectorSize = ReadSectorSize(destination);
             if (destinationSectorSize != sourceSectorSize)
                 throw new InvalidOperationException(
-                    $"The disks use different sector sizes ({sourceSectorSize} and {destinationSectorSize} bytes): " +
-                    "a file system copied between them would not work. Nothing was changed.");
+                    Loc.T("The disks use different sector sizes ({0} and {1} bytes): a file system copied between them would not work. Nothing was changed.", sourceSectorSize, destinationSectorSize));
             SectorCopier.EnsureSectorAligned(request.SourceOffset, request.DestinationOffset, request.Length, sourceSectorSize);
 
             // Dry run on the destination table: refuses an overlap or a position outside the disk before any write.
@@ -55,14 +55,14 @@ public sealed class PhysicalPartitionCloner : IPartitionCloner
             if (extents.Count != 1 || extents[0].Disk != request.SourceDisk
                 || extents[0].Start != request.SourceOffset || extents[0].Length != request.Length)
                 throw new InvalidOperationException(
-                    $"{letter}: is not the partition that was selected (the disks changed). Refresh and queue the clone again.");
+                    Loc.T("{0}: is not the partition that was selected (the disks changed). Refresh and queue the clone again.", letter));
 
             progress?.Report($"Locking {letter}: ...");
             if (!Control(volume, FsctlLockVolume))
                 throw new InvalidOperationException(
-                    $"Could not lock {letter}: — something is using it. Close every program using the drive and try again.");
+                    Loc.T("Could not lock {0}: — something is using it. Close every program using the drive and try again.", letter));
             if (!Control(volume, FsctlDismountVolume))
-                throw new InvalidOperationException($"Could not dismount {letter}:.");
+                throw new InvalidOperationException(Loc.T("Could not dismount {0}:.", letter));
             Control(volume, FsctlAllowExtendedDasdIo);   // the volume's last sectors lie past what the file system reports
             Control(destination, FsctlAllowExtendedDasdIo);
 
@@ -83,7 +83,7 @@ public sealed class PhysicalPartitionCloner : IPartitionCloner
             }
             catch (UnauthorizedAccessException) when (!wroteSomething)
             {
-                throw new InvalidOperationException(PhysicalDiskMover.WriteBlockedMessage("queue the clone again", letter));
+                throw new InvalidOperationException(PhysicalDiskMover.WriteBlockedMessage(Loc.T("queue the clone again"), letter));
             }
         }
 
@@ -104,7 +104,7 @@ public sealed class PhysicalPartitionCloner : IPartitionCloner
         catch (InvalidDataException ex)
         {
             throw new InvalidOperationException(
-                $"Disk {request.DestinationDisk} has no usable partition table ({ex.Message}). Initialize it first (as MBR or GPT), then clone.", ex);
+                Loc.T("Disk {0} has no usable partition table ({1}). Initialize it first (as MBR or GPT), then clone.", request.DestinationDisk, ex.Message), ex);
         }
         layout.WithAddedPartition(request.DestinationOffset, request.Length, 0x07, sectorSize);
     }

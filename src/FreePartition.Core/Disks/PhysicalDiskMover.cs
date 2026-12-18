@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using static FreePartition.Core.Disks.DiskIo;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Disks;
 
@@ -47,9 +48,9 @@ public sealed class PhysicalDiskMover : IPartitionMover
         progress?.Report($"Locking {letter}: ...");
         if (!Control(volume, FsctlLockVolume))
             throw new InvalidOperationException(
-                $"Could not lock {letter}: — something is using it. Close every program using the drive and try again.");
+                Loc.T("Could not lock {0}: — something is using it. Close every program using the drive and try again.", letter));
         if (!Control(volume, FsctlDismountVolume))
-            throw new InvalidOperationException($"Could not dismount {letter}:.");
+            throw new InvalidOperationException(Loc.T("Could not dismount {0}:.", letter));
 
         Control(disk, FsctlAllowExtendedDasdIo);
 
@@ -71,13 +72,12 @@ public sealed class PhysicalDiskMover : IPartitionMover
         catch (UnauthorizedAccessException) when (!wroteSomething)
         {
             // Nothing was written yet: Windows (or an antivirus) refused the very first write to the disk.
-            throw new InvalidOperationException(WriteBlockedMessage("queue the move again", letter));
+            throw new InvalidOperationException(WriteBlockedMessage(Loc.T("queue the move again"), letter));
         }
         catch (Exception ex) when (wroteSomething && ex is IOException or UnauthorizedAccessException)
         {
             throw new IOException(
-                $"The copy stopped half way ({ex.Message}). The partition {letter}: may be damaged: run a file system " +
-                "check on it before using it, and restore from your backup if it does not mount.", ex);
+                Loc.T("The copy stopped half way ({0}). The partition {1}: may be damaged: run a file system check on it before using it, and restore from your backup if it does not mount.", ex.Message, letter), ex);
         }
 
         progress?.Report("Updating the partition table...");
@@ -90,7 +90,7 @@ public sealed class PhysicalDiskMover : IPartitionMover
             // The table still points at the old position: put the data back so that position is valid again.
             progress?.Report("Could not update the partition table; restoring the original position...");
             SectorCopier.Move(disk, request.DestinationOffset, request.SourceOffset, request.Length);
-            throw new IOException($"The partition table could not be updated ({ex.Message}). The original position was restored.", ex);
+            throw new IOException(Loc.T("The partition table could not be updated ({0}). The original position was restored.", ex.Message), ex);
         }
 
         Control(disk, IoctlDiskUpdateProperties);
@@ -99,10 +99,7 @@ public sealed class PhysicalDiskMover : IPartitionMover
 
     /// <summary>What to tell the user when Windows refuses the very first raw write (nothing was changed).</summary>
     internal static string WriteBlockedMessage(string retry, char letter) =>
-        "Windows blocked FreePartition from writing to the disk, most likely Controlled folder access " +
-        "(ransomware protection) or an antivirus. Nothing was changed. Allow FreePartition.exe in Windows " +
-        "Security > Virus & threat protection > Ransomware protection > Allow an app through Controlled " +
-        $"folder access, then {retry}. {letter}: may need to be reopened to be mounted again.";
+        Loc.T("Windows blocked FreePartition from writing to the disk, most likely Controlled folder access (ransomware protection) or an antivirus. Nothing was changed. Allow FreePartition.exe in Windows Security > Virus & threat protection > Ransomware protection > Allow an app through Controlled folder access, then {0}. {1}: may need to be reopened to be mounted again.", retry, letter);
 
     internal sealed class SyncProgress(Action<double> onReport) : IProgress<double>
     {
@@ -117,7 +114,7 @@ public sealed class PhysicalDiskMover : IPartitionMover
         var extents = ReadVolumeExtents(volume, $"{letter}:");
         if (extents.Count != 1 || extents[0].Disk != request.DiskNumber || extents[0].Start != request.SourceOffset)
             throw new InvalidOperationException(
-                $"{letter}: is not the partition that was selected (the disks changed). Refresh and queue the move again.");
+                Loc.T("{0}: is not the partition that was selected (the disks changed). Refresh and queue the move again.", letter));
     }
 
     /// <summary>

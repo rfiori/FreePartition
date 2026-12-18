@@ -270,7 +270,8 @@ public partial class RecoveryPartitionWindow : Window
             BtnClose.IsEnabled = true;
         }
 
-        _fileLog.Log("Recovery partition result: " + result.Message.ReplaceLineEndings(" | "));
+        // The workflow already wrote its own (English) lines to the file log; the result text is translated, so log only the outcome.
+        _fileLog.Log($"Recovery partition result: partition ok={result.PartitionOk}, Windows RE ok={result.WinReOk}, warnings={result.Warnings.Count}");
         // After a real run the partition list is out of date: checking again would compare against the old position.
         _finished = !_simulation;
         BtnCheck.IsEnabled = _simulation;

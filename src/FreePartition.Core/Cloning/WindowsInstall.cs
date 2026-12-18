@@ -1,4 +1,5 @@
 using FreePartition.Core.Disks;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Cloning;
 
@@ -13,8 +14,8 @@ public sealed record WindowsInstall(
     public bool Uefi => string.Equals(Disk.PartitionStyle, "GPT", StringComparison.OrdinalIgnoreCase);
 
     public string Description =>
-        $"Windows on {Letter}: — disk {Disk.Index} ({Disk.Model}), {Util.ByteFormatter.Format((long)Windows.Size)}, " +
-        $"{(Uefi ? "UEFI/GPT" : "BIOS/MBR")}";
+        Loc.T("Windows on {0}: — disk {1} ({2}), {3}, {4}",
+            Letter, Disk.Index, Disk.Model, Util.ByteFormatter.Format((long)Windows.Size), Uefi ? "UEFI/GPT" : "BIOS/MBR");
 }
 
 /// <summary>Looks for installed Windows copies among the disks the app already listed (no disk is read).</summary>

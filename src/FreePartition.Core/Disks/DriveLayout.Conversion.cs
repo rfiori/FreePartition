@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using FreePartition.Core.Util;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Disks;
 
@@ -36,9 +37,9 @@ public sealed partial class DriveLayout
     private static void CheckGeometry(int sectorSize, long diskLength)
     {
         if (sectorSize < 512 || (sectorSize & (sectorSize - 1)) != 0)
-            throw new InvalidOperationException($"Unsupported sector size: {sectorSize} bytes.");
+            throw new InvalidOperationException(Loc.T("Unsupported sector size: {0} bytes.", sectorSize));
         if (diskLength < 1L << 20)
-            throw new InvalidOperationException("The disk is too small to convert.");
+            throw new InvalidOperationException(Loc.T("The disk is too small to convert."));
     }
 
     /// <summary>The GPT type, name and attributes for an MBR partition type byte, or null when GPT has no equivalent.</summary>
@@ -80,14 +81,14 @@ public sealed partial class DriveLayout
     public byte[] ToGpt(int sectorSize, long diskLength)
     {
         if (IsGpt)
-            throw new InvalidOperationException("The disk already uses GPT.");
+            throw new InvalidOperationException(Loc.T("The disk already uses GPT."));
         CheckGeometry(sectorSize, diskLength);
 
         long entrySectors = EntrySectors(sectorSize);
         long firstUsable = (2 + entrySectors) * sectorSize;
         long usableEnd = (diskLength / sectorSize - 1 - entrySectors) * sectorSize;
         if (usableEnd <= firstUsable)
-            throw new InvalidOperationException("The disk is too small to hold a GPT.");
+            throw new InvalidOperationException(Loc.T("The disk is too small to hold a GPT."));
 
         var ordered = Partitions.OrderBy(p => p.Offset).ToList();
         var types = new List<(Guid Type, string Name, ulong Attributes)>();
@@ -96,22 +97,22 @@ public sealed partial class DriveLayout
             byte mbrType = _data[EntryAt(p) + 32];
             if (mbrType == MbrTypeDynamicDisk)
                 throw new InvalidOperationException(
-                    "This is a dynamic disk (Windows LDM). It has to be converted back to a basic disk first, which erases it.");
+                    Loc.T("This is a dynamic disk (Windows LDM). It has to be converted back to a basic disk first, which erases it."));
             if (GptTypeFor(mbrType) is not { } gpt)
                 throw new InvalidOperationException(
-                    $"Partition {p.Number} has the MBR type 0x{mbrType:X2}, which GPT has no equivalent for, so the disk cannot be converted without losing it.");
+                    Loc.T("Partition {0} has the MBR type 0x{1:X2}, which GPT has no equivalent for, so the disk cannot be converted without losing it.", p.Number, mbrType));
             types.Add(gpt);
 
             if (p.Offset % sectorSize != 0 || p.Length % sectorSize != 0)
-                throw new InvalidOperationException($"Partition {p.Number} does not start and end on a sector boundary.");
+                throw new InvalidOperationException(Loc.T("Partition {0} does not start and end on a sector boundary.", p.Number));
             if (p.Offset < firstUsable)
                 throw new InvalidOperationException(
-                    $"Partition {p.Number} starts at {ByteFormatter.Format(p.Offset)}, inside the first {ByteFormatter.Format(firstUsable)} " +
-                    "that GPT needs for its table. Move it to the right first.");
+                    Loc.T("Partition {0} starts at {1}, inside the first {2} that GPT needs for its table. Move it to the right first.",
+                        p.Number, ByteFormatter.Format(p.Offset), ByteFormatter.Format(firstUsable)));
             if (p.Offset + p.Length > usableEnd)
                 throw new InvalidOperationException(
-                    $"Partition {p.Number} ends {ByteFormatter.Format(p.Offset + p.Length - usableEnd)} too far: GPT keeps a backup of its table " +
-                    $"in the last {ByteFormatter.Format(diskLength - usableEnd)} of the disk. Shrink the last partition by at least 1 MB first.");
+                    Loc.T("Partition {0} ends {1} too far: GPT keeps a backup of its table in the last {2} of the disk. Shrink the last partition by at least 1 MB first.",
+                        p.Number, ByteFormatter.Format(p.Offset + p.Length - usableEnd), ByteFormatter.Format(diskLength - usableEnd)));
         }
 
         var buffer = new byte[HeaderSize + ordered.Count * EntrySize];
@@ -149,7 +150,7 @@ public sealed partial class DriveLayout
     public byte[] ToMbr(int sectorSize, long diskLength, Func<LayoutPartition, bool>? isFat32 = null)
     {
         if (!IsGpt)
-            throw new InvalidOperationException("The disk already uses MBR.");
+            throw new InvalidOperationException(Loc.T("The disk already uses MBR."));
         CheckGeometry(sectorSize, diskLength);
 
         var kept = new List<(LayoutPartition Partition, byte Type)>();
@@ -160,28 +161,28 @@ public sealed partial class DriveLayout
 
             if (MbrTypeFor(type, type == BasicDataType && isFat32?.Invoke(p) == true) is not { } mbrType)
                 throw new InvalidOperationException(
-                    $"Partition {p.Number} has the GPT type {type}, which MBR has no equivalent for, so the disk cannot be converted without losing it.");
+                    Loc.T("Partition {0} has the GPT type {1}, which MBR has no equivalent for, so the disk cannot be converted without losing it.", p.Number, type));
             kept.Add((p, mbrType));
         }
 
         if (kept.Count > MbrSlots)
             throw new InvalidOperationException(
-                $"The disk has {kept.Count} partitions and MBR holds at most {MbrSlots} primary ones. Delete or merge some first.");
+                Loc.T("The disk has {0} partitions and MBR holds at most {1} primary ones. Delete or merge some first.", kept.Count, MbrSlots));
 
         long startTable = StartTableBytes(sectorSize), endTable = diskLength / sectorSize * sectorSize - EndTableBytes(sectorSize);
         foreach (var (p, _) in kept)
         {
             if (p.Offset % sectorSize != 0 || p.Length % sectorSize != 0)
-                throw new InvalidOperationException($"Partition {p.Number} does not start and end on a sector boundary.");
+                throw new InvalidOperationException(Loc.T("Partition {0} does not start and end on a sector boundary.", p.Number));
             // The tables are saved before they are rewritten, which is only safe if no partition shares their sectors.
             if (p.Offset < startTable || p.Offset + p.Length > endTable)
                 throw new InvalidOperationException(
-                    $"Partition {p.Number} sits inside the area a standard GPT reserves for its tables, so this GPT is not a standard one and is not converted.");
+                    Loc.T("Partition {0} sits inside the area a standard GPT reserves for its tables, so this GPT is not a standard one and is not converted.", p.Number));
             if (p.Offset / sectorSize > uint.MaxValue || p.Length / sectorSize > uint.MaxValue
                 || (p.Offset + p.Length) / sectorSize > uint.MaxValue)
                 throw new InvalidOperationException(
-                    $"Partition {p.Number} reaches past {ByteFormatter.Format((long)uint.MaxValue * sectorSize)}, the most an MBR disk with " +
-                    $"{sectorSize}-byte sectors can address. Shrink it or keep the disk as GPT.");
+                    Loc.T("Partition {0} reaches past {1}, the most an MBR disk with {2}-byte sectors can address. Shrink it or keep the disk as GPT.",
+                        p.Number, ByteFormatter.Format((long)uint.MaxValue * sectorSize), sectorSize));
         }
 
         var buffer = new byte[HeaderSize + MbrSlots * EntrySize];

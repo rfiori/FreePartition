@@ -1,3 +1,4 @@
+using FreePartition.Core.Localization;
 using System.Text.RegularExpressions;
 using FreePartition.Core.Disks;
 using FreePartition.Core.Util;
@@ -26,7 +27,7 @@ public abstract record DiskOperation
     /// <summary>The command's output is the point of the operation (e.g. a scan result), so it is shown in the log.</summary>
     public virtual bool ShowsOutput => false;
 
-    public string RiskText => Destructive ? "Destructive" : "Safe";
+    public string RiskText => Destructive ? Loc.T("Destructive") : Loc.T("Safe");
 
     /// <summary>Extra warning the user must see before applying (e.g. what happens if the power fails).</summary>
     public virtual string? Warning => null;
@@ -58,7 +59,7 @@ public abstract record DiskOperation
     protected static char NormalizeLetter(char letter)
     {
         if (!char.IsAsciiLetter(letter))
-            throw new ArgumentException($"Invalid drive letter: '{letter}'.");
+            throw new ArgumentException(Loc.T("Invalid drive letter: '{0}'.", letter));
         return char.ToUpperInvariant(letter);
     }
 
@@ -68,7 +69,7 @@ public abstract record DiskOperation
     /// <summary>"F:" for a lettered volume, "partition 3 of disk 2" for one addressed by disk and number.</summary>
     protected static string Subject(char drive, PartitionTarget? target) =>
         drive == NoLetter && target is not null
-            ? $"partition {target.PartitionNumber} of disk {target.DiskNumber}"
+            ? Loc.T("partition {0} of disk {1}", target.PartitionNumber, target.DiskNumber)
             : $"{char.ToUpperInvariant(drive)}:";
 
     protected static IReadOnlyList<char> DrivesOf(char drive) =>
@@ -80,7 +81,7 @@ public abstract record DiskOperation
         if (drive == NoLetter)
         {
             if (target is null)
-                throw new ArgumentException("A partition without a drive letter needs its disk and partition number.");
+                throw new ArgumentException(Loc.T("A partition without a drive letter needs its disk and partition number."));
             target.Validate();
         }
         else
@@ -105,9 +106,9 @@ public abstract record DiskOperation
     {
         label ??= "";
         if (label.Length > maxLength)
-            throw new ArgumentException($"The label can have at most {maxLength} characters.");
+            throw new ArgumentException(Loc.T("The label can have at most {0} characters.", maxLength));
         if (!LabelPattern.IsMatch(label))
-            throw new ArgumentException("The label can only contain letters, numbers, space, '_' and '-'.");
+            throw new ArgumentException(Loc.T("The label can only contain letters, numbers, space, '_' and '-'."));
         return label;
     }
 }
@@ -121,11 +122,11 @@ public sealed record PartitionTarget(int DiskNumber, int PartitionNumber, long O
     public void Validate()
     {
         if (DiskNumber < 0)
-            throw new ArgumentException("Invalid disk number.");
+            throw new ArgumentException(Loc.T("Invalid disk number."));
         if (PartitionNumber < 1)
-            throw new ArgumentException("Invalid partition number.");
+            throw new ArgumentException(Loc.T("Invalid partition number."));
         if (OffsetBytes < 0)
-            throw new ArgumentException("Invalid partition offset.");
+            throw new ArgumentException(Loc.T("Invalid partition offset."));
     }
 }
 
@@ -138,8 +139,8 @@ public sealed record ResizePartition(char Drive, long? NewSizeBytes = null, bool
     private const int WaitSeconds = 60;
 
     public override string Description => NewSizeBytes is null
-        ? $"Extend {char.ToUpperInvariant(Drive)}: to the maximum available"
-        : $"Resize {char.ToUpperInvariant(Drive)}: to {ByteFormatter.Format(NewSizeBytes.Value)}";
+        ? Loc.T("Extend {0}: to the maximum available", char.ToUpperInvariant(Drive))
+        : Loc.T("Resize {0}: to {1}", char.ToUpperInvariant(Drive), ByteFormatter.Format(NewSizeBytes.Value));
 
     public override bool Destructive => true;
     public override bool ForbiddenOnSystemDrive => false;
@@ -149,7 +150,7 @@ public sealed record ResizePartition(char Drive, long? NewSizeBytes = null, bool
     {
         NormalizeLetter(Drive);
         if (NewSizeBytes is < MinimumSize)
-            throw new ArgumentException("The new size must be at least 1 MB.");
+            throw new ArgumentException(Loc.T("The new size must be at least 1 MB."));
     }
 
     public override string GenerateScript()
@@ -177,8 +178,8 @@ public sealed record FormatVolume(
     char Drive, FileSystemFormat FileSystem, string Label = "", PartitionTarget? Partition = null) : DiskOperation
 {
     public override string Description =>
-        $"Format {Subject(Drive, Partition)} as {FileSystem}" +
-        (string.IsNullOrEmpty(Label) ? "" : $" (label \"{Label}\")") + " — ERASES ALL DATA";
+        Loc.T("Format {0} as {1}", Subject(Drive, Partition), FileSystem) +
+        (string.IsNullOrEmpty(Label) ? "" : Loc.T(" (label \"{0}\")", Label)) + Loc.T(" — ERASES ALL DATA");
 
     public override bool Destructive => true;
     public override bool ForbiddenOnSystemDrive => true;
@@ -188,7 +189,7 @@ public sealed record FormatVolume(
     {
         ValidateSubject(Drive, Partition);
         if (!Enum.IsDefined(FileSystem))
-            throw new ArgumentException("Invalid file system. Use NTFS, FAT32 or exFAT.");
+            throw new ArgumentException(Loc.T("Invalid file system. Use NTFS, FAT32 or exFAT."));
         ValidateLabel(Label, FileSystem == FileSystemFormat.FAT32 ? 11 : 32);
     }
 
@@ -206,7 +207,7 @@ public sealed record FormatVolume(
 
 public sealed record ChangeVolumeLabel(char Drive, string NewLabel, PartitionTarget? Partition = null) : DiskOperation
 {
-    public override string Description => $"Change label of {Subject(Drive, Partition)} to \"{NewLabel}\"";
+    public override string Description => Loc.T("Change label of {0} to \"{1}\"", Subject(Drive, Partition), NewLabel);
     public override bool Destructive => false;
     public override bool ForbiddenOnSystemDrive => false;
     public override IReadOnlyList<char> AffectedDrives => DrivesOf(Drive);
@@ -231,7 +232,7 @@ public sealed record ChangeVolumeLabel(char Drive, string NewLabel, PartitionTar
 public sealed record ChangeDriveLetter(char Current, char New) : DiskOperation
 {
     public override string Description =>
-        $"Change letter of {char.ToUpperInvariant(Current)}: to {char.ToUpperInvariant(New)}:";
+        Loc.T("Change letter of {0}: to {1}:", char.ToUpperInvariant(Current), char.ToUpperInvariant(New));
 
     public override bool Destructive => false;
     public override bool ForbiddenOnSystemDrive => true;
@@ -242,7 +243,7 @@ public sealed record ChangeDriveLetter(char Current, char New) : DiskOperation
         char c = NormalizeLetter(Current);
         char n = NormalizeLetter(New);
         if (c == n)
-            throw new ArgumentException("The new letter must be different from the current one.");
+            throw new ArgumentException(Loc.T("The new letter must be different from the current one."));
     }
 
     public override string GenerateScript()
@@ -264,7 +265,7 @@ public enum DiskPartitionStyle
 /// </summary>
 public sealed record InitializeDisk(int DiskNumber, DiskPartitionStyle Style) : DiskOperation
 {
-    public override string Description => $"Initialize disk {DiskNumber} as {Style}";
+    public override string Description => Loc.T("Initialize disk {0} as {1}", DiskNumber, Style);
     public override bool Destructive => false;
     public override bool ForbiddenOnSystemDrive => false;
     public override IReadOnlyList<char> AffectedDrives => Array.Empty<char>();
@@ -272,9 +273,9 @@ public sealed record InitializeDisk(int DiskNumber, DiskPartitionStyle Style) : 
     public override void Validate()
     {
         if (DiskNumber < 0)
-            throw new ArgumentException("Invalid disk number.");
+            throw new ArgumentException(Loc.T("Invalid disk number."));
         if (!Enum.IsDefined(Style))
-            throw new ArgumentException("Invalid partition style. Use MBR or GPT.");
+            throw new ArgumentException(Loc.T("Invalid partition style. Use MBR or GPT."));
     }
 
     public override string GenerateScript()
@@ -298,10 +299,11 @@ public sealed record CreatePartition(
     private const long MinimumSize = 1L << 20;   // 1 MiB
 
     public override string Description =>
-        $"Create {(SizeBytes is null ? "a partition using all free space" : $"a {ByteFormatter.Format(SizeBytes.Value)} partition")} " +
-        $"on disk {DiskNumber} as {FileSystem}" +
-        (Letter is { } l ? $" (letter {char.ToUpperInvariant(l)}:)" : "") +
-        (string.IsNullOrEmpty(Label) ? "" : $" (label \"{Label}\")");
+        Loc.T("Create {0} on disk {1} as {2}",
+            SizeBytes is null ? Loc.T("a partition using all free space") : Loc.T("a {0} partition", ByteFormatter.Format(SizeBytes.Value)),
+            DiskNumber, FileSystem) +
+        (Letter is { } l ? Loc.T(" (letter {0}:)", char.ToUpperInvariant(l)) : "") +
+        (string.IsNullOrEmpty(Label) ? "" : Loc.T(" (label \"{0}\")", Label));
 
     public override bool Destructive => false;
     public override bool ForbiddenOnSystemDrive => false;
@@ -311,14 +313,14 @@ public sealed record CreatePartition(
     public override void Validate()
     {
         if (DiskNumber < 0)
-            throw new ArgumentException("Invalid disk number.");
+            throw new ArgumentException(Loc.T("Invalid disk number."));
         if (Letter is { } l) NormalizeLetter(l);
         if (!Enum.IsDefined(FileSystem))
-            throw new ArgumentException("Invalid file system. Use NTFS, FAT32 or exFAT.");
+            throw new ArgumentException(Loc.T("Invalid file system. Use NTFS, FAT32 or exFAT."));
         if (SizeBytes is < MinimumSize)
-            throw new ArgumentException("The new size must be at least 1 MB.");
+            throw new ArgumentException(Loc.T("The new size must be at least 1 MB."));
         if (GapOffsetBytes is < 0 || GapSizeBytes is <= 0 || GapOffsetBytes is null != GapSizeBytes is null)
-            throw new ArgumentException("Invalid unallocated stretch.");
+            throw new ArgumentException(Loc.T("Invalid unallocated stretch."));
         ValidateLabel(Label, FileSystem == FileSystemFormat.FAT32 ? 11 : 32);
     }
 
@@ -358,8 +360,8 @@ public sealed record CreatePartition(
 public sealed record CheckVolume(char Drive, bool Repair = false, PartitionTarget? Partition = null) : DiskOperation
 {
     public override string Description => Repair
-        ? $"Check {Subject(Drive, Partition)} for errors and repair them"
-        : $"Check {Subject(Drive, Partition)} for errors (scan only)";
+        ? Loc.T("Check {0} for errors and repair them", Subject(Drive, Partition))
+        : Loc.T("Check {0} for errors (scan only)", Subject(Drive, Partition));
 
     public override bool Destructive => Repair;
     public override bool ForbiddenOnSystemDrive => Repair;
@@ -373,8 +375,12 @@ public sealed record CheckVolume(char Drive, bool Repair = false, PartitionTarge
         Validate();
         string mode = Repair ? "-OfflineScanAndFix" : "-Scan";
         if (Drive == NoLetter)
+        {
+            string subject;
+            using (Loc.English()) subject = Subject(Drive, Partition);
             return FindPartition(Partition!, refuseSystem: Repair) +
-                   $"$r = $p | Get-Volume | Repair-Volume {mode}; \"Result for {Subject(Drive, Partition)}: $r\"";
+                   $"$r = $p | Get-Volume | Repair-Volume {mode}; \"Result for {subject}: $r\"";
+        }
 
         char d = NormalizeLetter(Drive);
         return $"$r = Repair-Volume -DriveLetter {d} {mode}; \"Result for {d}: $r\"";
@@ -384,7 +390,7 @@ public sealed record CheckVolume(char Drive, bool Repair = false, PartitionTarge
 /// <summary>Marks an MBR partition as active (bootable). Not applicable to GPT disks.</summary>
 public sealed record SetActivePartition(char Drive) : DiskOperation
 {
-    public override string Description => $"Set partition {char.ToUpperInvariant(Drive)}: as active (MBR only)";
+    public override string Description => Loc.T("Set partition {0}: as active (MBR only)", char.ToUpperInvariant(Drive));
     public override bool Destructive => false;
     public override bool ForbiddenOnSystemDrive => true;
     public override IReadOnlyList<char> AffectedDrives => new[] { char.ToUpperInvariant(Drive) };
@@ -401,7 +407,7 @@ public sealed record SetActivePartition(char Drive) : DiskOperation
 /// <summary>Hides a partition by removing its drive letter. The data stays untouched.</summary>
 public sealed record HidePartition(char Drive) : DiskOperation
 {
-    public override string Description => $"Hide partition {char.ToUpperInvariant(Drive)}: (remove its drive letter)";
+    public override string Description => Loc.T("Hide partition {0}: (remove its drive letter)", char.ToUpperInvariant(Drive));
     public override bool Destructive => false;
     public override bool ForbiddenOnSystemDrive => true;
     public override IReadOnlyList<char> AffectedDrives => new[] { char.ToUpperInvariant(Drive) };
@@ -422,7 +428,7 @@ public sealed record HidePartition(char Drive) : DiskOperation
 /// </summary>
 public sealed record SetDiskOnline(int DiskNumber) : DiskOperation
 {
-    public override string Description => $"Bring disk {DiskNumber} online";
+    public override string Description => Loc.T("Bring disk {0} online", DiskNumber);
 
     public override bool Destructive => false;
     public override bool ForbiddenOnSystemDrive => false;
@@ -431,7 +437,7 @@ public sealed record SetDiskOnline(int DiskNumber) : DiskOperation
     public override void Validate()
     {
         if (DiskNumber < 0)
-            throw new ArgumentException("Invalid disk number.");
+            throw new ArgumentException(Loc.T("Invalid disk number."));
     }
 
     public override string GenerateScript()
@@ -448,7 +454,7 @@ public sealed record SetDiskOnline(int DiskNumber) : DiskOperation
 /// <param name="Drives">Drive letters on the disk, so the queue can refuse the disk that holds the Windows drive.</param>
 public sealed record SetDiskOffline(int DiskNumber, IReadOnlyList<char>? Drives = null) : DiskOperation
 {
-    public override string Description => $"Take disk {DiskNumber} offline";
+    public override string Description => Loc.T("Take disk {0} offline", DiskNumber);
 
     public override bool Destructive => false;
     public override bool ForbiddenOnSystemDrive => true;
@@ -456,13 +462,12 @@ public sealed record SetDiskOffline(int DiskNumber, IReadOnlyList<char>? Drives 
         (Drives ?? Array.Empty<char>()).Select(char.ToUpperInvariant).ToArray();
 
     public override string? Warning =>
-        $"The volumes of disk {DiskNumber} disappear from Windows until the disk is brought online again. " +
-        "Close any program that has files open on them first, or unsaved work may be lost.";
+        Loc.T("The volumes of disk {0} disappear from Windows until the disk is brought online again. Close any program that has files open on them first, or unsaved work may be lost.", DiskNumber);
 
     public override void Validate()
     {
         if (DiskNumber < 0)
-            throw new ArgumentException("Invalid disk number.");
+            throw new ArgumentException(Loc.T("Invalid disk number."));
         foreach (char drive in Drives ?? Array.Empty<char>())
             NormalizeLetter(drive);
     }
@@ -480,7 +485,7 @@ public sealed record SetDiskOffline(int DiskNumber, IReadOnlyList<char>? Drives 
 public sealed record ShowPartition(int DiskNumber, int PartitionNumber, char Letter) : DiskOperation
 {
     public override string Description =>
-        $"Show partition {PartitionNumber} of disk {DiskNumber} as {char.ToUpperInvariant(Letter)}:";
+        Loc.T("Show partition {0} of disk {1} as {2}:", PartitionNumber, DiskNumber, char.ToUpperInvariant(Letter));
 
     public override bool Destructive => false;
     public override bool ForbiddenOnSystemDrive => false;
@@ -489,9 +494,9 @@ public sealed record ShowPartition(int DiskNumber, int PartitionNumber, char Let
     public override void Validate()
     {
         if (DiskNumber < 0)
-            throw new ArgumentException("Invalid disk number.");
+            throw new ArgumentException(Loc.T("Invalid disk number."));
         if (PartitionNumber < 1)
-            throw new ArgumentException("Invalid partition number.");
+            throw new ArgumentException(Loc.T("Invalid partition number."));
         NormalizeLetter(Letter);
     }
 
@@ -509,8 +514,8 @@ public sealed record ShowPartition(int DiskNumber, int PartitionNumber, char Let
 public sealed record DeletePartition(char Drive, PartitionTarget? Partition = null) : DiskOperation
 {
     public override string Description => Drive == NoLetter
-        ? $"Delete {Subject(Drive, Partition)} — ERASES ALL DATA"
-        : $"Delete partition {char.ToUpperInvariant(Drive)}: — ERASES ALL DATA";
+        ? Loc.T("Delete {0} — ERASES ALL DATA", Subject(Drive, Partition))
+        : Loc.T("Delete partition {0}: — ERASES ALL DATA", char.ToUpperInvariant(Drive));
 
     public override bool Destructive => true;
     public override bool ForbiddenOnSystemDrive => true;
@@ -536,8 +541,8 @@ public sealed record DeletePartition(char Drive, PartitionTarget? Partition = nu
 public sealed record MergePartitions(char Source, char Target) : DiskOperation
 {
     public override string Description =>
-        $"Merge {char.ToUpperInvariant(Source)}: into {char.ToUpperInvariant(Target)}: " +
-        $"(files go to {char.ToUpperInvariant(Target)}:\\Merged_{char.ToUpperInvariant(Source)}, then {char.ToUpperInvariant(Source)}: is deleted)";
+        Loc.T("Merge {0}: into {1}: (files go to {1}:\\Merged_{0}, then {0}: is deleted)",
+            char.ToUpperInvariant(Source), char.ToUpperInvariant(Target));
 
     /// <summary>Free space the target needs to take the files of a source that uses <paramref name="sourceUsedBytes"/> (5% plus 64 MB of slack). Same rule as the generated script.</summary>
     public static ulong RequiredFreeBytes(ulong sourceUsedBytes) => (ulong)(sourceUsedBytes * 1.05) + (64UL << 20);
@@ -553,7 +558,7 @@ public sealed record MergePartitions(char Source, char Target) : DiskOperation
         char s = NormalizeLetter(Source);
         char t = NormalizeLetter(Target);
         if (s == t)
-            throw new ArgumentException("The source and the target must be different partitions.");
+            throw new ArgumentException(Loc.T("The source and the target must be different partitions."));
     }
 
     public override string GenerateScript()
@@ -593,9 +598,9 @@ public sealed record SplitPartition(
     private const long MinimumSize = 1L << 20;   // 1 MiB
 
     public override string Description =>
-        $"Split {char.ToUpperInvariant(Drive)}: — new {ByteFormatter.Format(NewPartitionBytes)} {FileSystem} partition" +
-        (Letter is { } l ? $" (letter {char.ToUpperInvariant(l)}:)" : "") +
-        (string.IsNullOrEmpty(Label) ? "" : $" (label \"{Label}\")");
+        Loc.T("Split {0}: — new {1} {2} partition", char.ToUpperInvariant(Drive), ByteFormatter.Format(NewPartitionBytes), FileSystem) +
+        (Letter is { } l ? Loc.T(" (letter {0}:)", char.ToUpperInvariant(l)) : "") +
+        (string.IsNullOrEmpty(Label) ? "" : Loc.T(" (label \"{0}\")", Label));
 
     public override bool Destructive => true;
     public override bool ForbiddenOnSystemDrive => false;
@@ -606,11 +611,11 @@ public sealed record SplitPartition(
     {
         NormalizeLetter(Drive);
         if (Letter is { } l && NormalizeLetter(l) == NormalizeLetter(Drive))
-            throw new ArgumentException("The new partition needs a different drive letter.");
+            throw new ArgumentException(Loc.T("The new partition needs a different drive letter."));
         if (NewPartitionBytes < MinimumSize)
-            throw new ArgumentException("The new partition must be at least 1 MB.");
+            throw new ArgumentException(Loc.T("The new partition must be at least 1 MB."));
         if (!Enum.IsDefined(FileSystem))
-            throw new ArgumentException("Invalid file system. Use NTFS, FAT32 or exFAT.");
+            throw new ArgumentException(Loc.T("Invalid file system. Use NTFS, FAT32 or exFAT."));
         ValidateLabel(Label, FileSystem == FileSystemFormat.FAT32 ? 11 : 32);
     }
 
@@ -642,14 +647,12 @@ public sealed record MovePartition(
     int DiskNumber, int PartitionNumber, char Drive, long SourceOffsetBytes, long SizeBytes, long NewOffsetBytes,
     IPartitionMover? Mover = null) : DiskOperation
 {
-    public const string PowerLossWarning =
-        "If the power fails or the computer is turned off while the partition is being moved, the data on it will be " +
-        "CORRUPTED and cannot be recovered. Back up the files first, keep the computer plugged in (laptops on AC power, " +
-        "desktops on a UPS if possible) and do not unplug the disk until the move has finished. It cannot be canceled once started.";
+    public static string PowerLossWarning => Loc.T(
+        "If the power fails or the computer is turned off while the partition is being moved, the data on it will be CORRUPTED and cannot be recovered. Back up the files first, keep the computer plugged in (laptops on AC power, desktops on a UPS if possible) and do not unplug the disk until the move has finished. It cannot be canceled once started.");
 
     public override string Description =>
-        $"Move {char.ToUpperInvariant(Drive)}: on disk {DiskNumber} from {ByteFormatter.Format(SourceOffsetBytes)} " +
-        $"to {ByteFormatter.Format(NewOffsetBytes)} — DATA IS LOST IF INTERRUPTED";
+        Loc.T("Move {0}: on disk {1} from {2} to {3} — DATA IS LOST IF INTERRUPTED",
+            char.ToUpperInvariant(Drive), DiskNumber, ByteFormatter.Format(SourceOffsetBytes), ByteFormatter.Format(NewOffsetBytes));
 
     public override bool Destructive => true;
     public override bool ForbiddenOnSystemDrive => true;
@@ -660,19 +663,19 @@ public sealed record MovePartition(
     {
         NormalizeLetter(Drive);
         if (DiskNumber < 0)
-            throw new ArgumentException("Invalid disk number.");
+            throw new ArgumentException(Loc.T("Invalid disk number."));
         if (PartitionNumber < 1)
-            throw new ArgumentException("Invalid partition number.");
+            throw new ArgumentException(Loc.T("Invalid partition number."));
         if (SizeBytes <= 0 || SourceOffsetBytes < 0 || NewOffsetBytes < 0)
-            throw new ArgumentException("Invalid partition position.");
+            throw new ArgumentException(Loc.T("Invalid partition position."));
         if (NewOffsetBytes == SourceOffsetBytes)
-            throw new ArgumentException("The partition is already at that position.");
+            throw new ArgumentException(Loc.T("The partition is already at that position."));
         if (SourceOffsetBytes % DriveLayout.MinSectorSize != 0 || SizeBytes % DriveLayout.MinSectorSize != 0)
-            throw new ArgumentException("The partition must start and end on a sector boundary.");
+            throw new ArgumentException(Loc.T("The partition must start and end on a sector boundary."));
         if (NewOffsetBytes % DriveLayout.Alignment != 0)
-            throw new ArgumentException("The destination must be aligned to 4 KB.");
+            throw new ArgumentException(Loc.T("The destination must be aligned to 4 KB."));
         if (NewOffsetBytes < DriveLayout.FirstUsableOffset)
-            throw new ArgumentException("The destination must be after the first 1 MB of the disk.");
+            throw new ArgumentException(Loc.T("The destination must be after the first 1 MB of the disk."));
     }
 
     /// <summary>Shown in simulation mode: there is no PowerShell here, so this only describes what would happen.</summary>

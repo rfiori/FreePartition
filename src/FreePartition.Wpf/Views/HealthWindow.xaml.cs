@@ -63,7 +63,7 @@ public partial class HealthWindow : Window
         StatusBox.Background = Brush(background);
         StatusBox.BorderBrush = Brush(border);
 
-        TxtHealth.Text = health.HealthStatus ?? "—";
+        TxtHealth.Text = health.HealthStatusText ?? "—";
         TxtTemperature.Text = health.TemperatureCelsius is { } t ? $"{t} °C" : "—";
         TxtPowerOn.Text = health.PowerOnHours is { } h ? Loc.T("{0:N0} h (~{1:N0} days)", h, h / 24) : "—";
         TxtWear.Text = health.WearPercent is { } w ? $"{w}%" : "—";

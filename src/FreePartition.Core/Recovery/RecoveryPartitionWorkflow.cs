@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using FreePartition.Core.Cloning;
 using FreePartition.Core.Disks;
+using FreePartition.Core.Localization;
 using FreePartition.Core.Operations;
 using FreePartition.Core.Util;
 
@@ -36,9 +37,9 @@ public sealed record RecoveryWorkflowResult(
     public bool Success => PartitionOk && WinReOk && Warnings.Count == 0;
 
     public string Message =>
-        $"Partition: {PartitionText}\n\nWindows RE: {WinReText}" +
-        (Warnings.Count > 0 ? "\n\nWarnings:\n• " + string.Join("\n• ", Warnings) : "") +
-        (BackupFolder is null ? "" : $"\n\nThe original Windows RE settings were saved in:\n{BackupFolder}");
+        Loc.T("Partition: {0}", PartitionText) + "\n\n" + Loc.T("Windows RE: {0}", WinReText) +
+        (Warnings.Count > 0 ? "\n\n" + Loc.T("Warnings:") + "\n• " + string.Join("\n• ", Warnings) : "") +
+        (BackupFolder is null ? "" : "\n\n" + Loc.T("The original Windows RE settings were saved in:") + "\n" + BackupFolder);
 }
 
 /// <summary>
@@ -57,24 +58,24 @@ public sealed class RecoveryPartitionWorkflow(
     IOperationLog? fileLog = null,
     bool isWinPe = false)
 {
-    public static readonly IReadOnlyList<string> MoveSteps =
+    public static IReadOnlyList<string> MoveSteps =>
     [
-        "Save the Windows RE settings",
-        "Turn off Windows RE (reagentc /disable)",
-        "Give the partition a temporary drive letter",
-        "Move the partition",
-        "Turn Windows RE back on (reagentc /enable)",
-        "Verify the result",
-        "Remove the temporary drive letter"
+        Loc.T("Save the Windows RE settings"),
+        Loc.T("Turn off Windows RE (reagentc /disable)"),
+        Loc.T("Give the partition a temporary drive letter"),
+        Loc.T("Move the partition"),
+        Loc.T("Turn Windows RE back on (reagentc /enable)"),
+        Loc.T("Verify the result"),
+        Loc.T("Remove the temporary drive letter")
     ];
 
-    public static readonly IReadOnlyList<string> DeleteSteps =
+    public static IReadOnlyList<string> DeleteSteps =>
     [
-        "Save the Windows RE settings",
-        "Turn off Windows RE (reagentc /disable)",
-        "Delete the partition",
-        "Turn Windows RE back on from the Windows drive (reagentc /enable)",
-        "Verify the result"
+        Loc.T("Save the Windows RE settings"),
+        Loc.T("Turn off Windows RE (reagentc /disable)"),
+        Loc.T("Delete the partition"),
+        Loc.T("Turn Windows RE back on from the Windows drive (reagentc /enable)"),
+        Loc.T("Verify the result")
     ];
 
     private const int MoveBackup = 0, MoveDisable = 1, MoveLetter = 2, MoveCopy = 3, MoveEnable = 4, MoveVerify = 5, MoveUnletter = 6;
@@ -90,12 +91,22 @@ public sealed class RecoveryPartitionWorkflow(
     /// WinPE cannot update the registration of the installed Windows, and someone there may be repairing a Windows that
     /// does not start, with Windows RE among the tools needed for that. So the partition is not moved or deleted.
     /// </summary>
-    public const string WinPeMessage =
-        "The recovery partition cannot be moved or deleted from WinPE. Start Windows and use FreePartition there. " +
-        "If Windows does not start, leave this partition as it is: you may need it to repair Windows.";
+    public static string WinPeMessage =>
+        Loc.T("The recovery partition cannot be moved or deleted from WinPE. Start Windows and use FreePartition there. If Windows does not start, leave this partition as it is: you may need it to repair Windows.");
 
-    private const string ManualEnable =
-        "Open a Command Prompt as administrator and run \"reagentc /enable\", then \"reagentc /info\" to check it.";
+    private static string ManualEnable =>
+        Loc.T("Open a Command Prompt as administrator and run \"reagentc /enable\", then \"reagentc /info\" to check it.");
+
+    /// <summary>
+    /// A text that is both shown and logged: the log gets its English form, the caller the (translated) text.
+    /// </summary>
+    private static string Say(Func<string> text, Action<string> note)
+    {
+        string english;
+        using (Loc.English()) english = text();
+        note(english);
+        return text();
+    }
 
     private readonly IPartitionMover _mover = mover ?? new PhysicalDiskMover();
     private readonly Func<int, DriveLayout> _loadLayout = loadLayout ?? PhysicalDiskMover.LoadLayout;
@@ -114,27 +125,29 @@ public sealed class RecoveryPartitionWorkflow(
         var (probe, probeError) = await ProbeAsync(target.DiskNumber, target.PartitionNumber, ct);
         if (probe is null)
         {
-            Add("Partition", CheckLevel.Blocked, "The partition could not be read: " + probeError);
+            Add(Loc.T("Partition"), CheckLevel.Blocked, Loc.T("The partition could not be read: {0}", probeError));
             return new RecoveryPreflight(target, action, null, null, checks);
         }
 
         // The partition is still the one the user saw.
         if (probe.Offset != target.Offset || probe.Size != target.Size)
-            Add("Partition", CheckLevel.Blocked,
-                $"Partition {target.PartitionNumber} of disk {target.DiskNumber} is no longer where it was when the list was read. Refresh the disks.");
+            Add(Loc.T("Partition"), CheckLevel.Blocked,
+                Loc.T("Partition {0} of disk {1} is no longer where it was when the list was read. Refresh the disks.", target.PartitionNumber, target.DiskNumber));
         else
-            Add("Partition", CheckLevel.Ok,
-                $"Disk {target.DiskNumber}, partition {target.PartitionNumber}: starts at {target.Offset:N0} bytes, {ByteFormatter.Format(target.Size)}, " +
-                $"{probe.FileSystem ?? "unknown file system"}" + (string.IsNullOrEmpty(probe.Label) ? "" : $", label \"{probe.Label}\"") +
-                (probe.Letter is { } shown ? $", drive letter {shown}:" : ", hidden (no drive letter)") + ".");
+            Add(Loc.T("Partition"), CheckLevel.Ok,
+                Loc.T("Disk {0}, partition {1}: starts at {2:N0} bytes, {3}, {4}{5}{6}.",
+                    target.DiskNumber, target.PartitionNumber, target.Offset, ByteFormatter.Format(target.Size),
+                    probe.FileSystem ?? Loc.T("unknown file system"),
+                    string.IsNullOrEmpty(probe.Label) ? "" : Loc.T(", label \"{0}\"", probe.Label),
+                    probe.Letter is { } shown ? Loc.T(", drive letter {0}:", shown) : Loc.T(", hidden (no drive letter)")));
 
         // The type, not the label: a label can be anything.
         if (probe.IsRecoveryType)
-            Add("Partition type", CheckLevel.Ok, probe.GptType is not null
-                ? $"Windows recovery partition (GPT type {RecoveryProbe.RecoveryGptType})."
-                : "Windows recovery partition (MBR type 0x27).");
+            Add(Loc.T("Partition type"), CheckLevel.Ok, probe.GptType is not null
+                ? Loc.T("Windows recovery partition (GPT type {0}).", RecoveryProbe.RecoveryGptType)
+                : Loc.T("Windows recovery partition (MBR type 0x27)."));
         else
-            Add("Partition type", CheckLevel.Blocked, "This is not a Windows recovery partition (its type is not the recovery type).");
+            Add(Loc.T("Partition type"), CheckLevel.Blocked, Loc.T("This is not a Windows recovery partition (its type is not the recovery type)."));
 
         // The partition table: the move rewrites it, and the entry is compared after the move.
         PartitionIdentity? identity = null;
@@ -144,86 +157,85 @@ public sealed class RecoveryPartitionWorkflow(
             identity = layout.IdentityOf(target.PartitionNumber);
             if (identity.Value.Offset != target.Offset)
             {
-                Add("Partition table", CheckLevel.Blocked, "The partition table does not match the partition list. Refresh the disks.");
+                Add(Loc.T("Partition table"), CheckLevel.Blocked, Loc.T("The partition table does not match the partition list. Refresh the disks."));
                 identity = null;
             }
             else
             {
-                Add("Partition table", CheckLevel.Ok, (layout.IsGpt ? "GPT" : "MBR") + $" entry: {identity}.");
+                Add(Loc.T("Partition table"), CheckLevel.Ok, Loc.T("{0} entry: {1}.", layout.IsGpt ? "GPT" : "MBR", identity));
             }
         }
         catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or IOException
                                        or UnauthorizedAccessException or Win32Exception)
         {
-            Add("Partition table", action == RecoveryAction.Move ? CheckLevel.Blocked : CheckLevel.Warning,
-                "The partition table could not be read: " + ex.Message);
+            Add(Loc.T("Partition table"), action == RecoveryAction.Move ? CheckLevel.Blocked : CheckLevel.Warning,
+                Loc.T("The partition table could not be read: {0}", ex.Message));
         }
 
         // Windows RE: is it registered on this partition?
         var location = probe.Location;
         bool here = location?.IsOn(target.DiskNumber, target.PartitionNumber) == true;
         if (isWinPe)
-            Add("WinPE", action == RecoveryAction.Verify ? CheckLevel.Warning : CheckLevel.Blocked, action == RecoveryAction.Verify
-                ? "Running from WinPE: where the installed Windows has Windows RE registered cannot be checked here."
+            Add(Loc.T("WinPE"), action == RecoveryAction.Verify ? CheckLevel.Warning : CheckLevel.Blocked, action == RecoveryAction.Verify
+                ? Loc.T("Running from WinPE: where the installed Windows has Windows RE registered cannot be checked here.")
                 : WinPeMessage);
         else if (probe.ReagentMissing)
-            Add("Windows RE", action == RecoveryAction.Verify ? CheckLevel.Warning : CheckLevel.Blocked,
-                "reagentc.exe was not found, so Windows RE cannot be turned off and on again.");
+            Add(Loc.T("Windows RE"), action == RecoveryAction.Verify ? CheckLevel.Warning : CheckLevel.Blocked,
+                Loc.T("reagentc.exe was not found, so Windows RE cannot be turned off and on again."));
         else if (here)
-            Add("Windows RE", CheckLevel.Ok, $"Enabled on this partition: {location!.Path}.");
+            Add(Loc.T("Windows RE"), CheckLevel.Ok, Loc.T("Enabled on this partition: {0}.", location!.Path));
         else if (location is not null)
-            Add("Windows RE", CheckLevel.Warning,
-                $"Windows RE is registered on {location}, not on this partition, so this partition is not in use by it. " +
-                (action == RecoveryAction.Verify ? "" : "Its settings are left as they are."));
+            Add(Loc.T("Windows RE"), CheckLevel.Warning,
+                Loc.T("Windows RE is registered on {0}, not on this partition, so this partition is not in use by it. {1}",
+                    location, action == RecoveryAction.Verify ? "" : Loc.T("Its settings are left as they are.")));
         else
-            Add("Windows RE", CheckLevel.Warning,
-                "Windows RE is turned off (reagentc /info shows no location). " +
-                (action == RecoveryAction.Verify ? "" : "It is left turned off."));
+            Add(Loc.T("Windows RE"), CheckLevel.Warning,
+                Loc.T("Windows RE is turned off (reagentc /info shows no location). {0}",
+                    action == RecoveryAction.Verify ? "" : Loc.T("It is left turned off.")));
 
         // ReAgent.xml: read only, to save it and to see whether Windows is in the middle of something.
         if (probe.Config is { } config)
         {
             if (config.HasStagedImage)
                 Add("ReAgent.xml", CheckLevel.Warning,
-                    "Windows has a staged Windows RE image (WinREStaged): it may not have finished updating Windows RE. " +
-                    "Restarting Windows first is safer.");
+                    Loc.T("Windows has a staged Windows RE image (WinREStaged): it may not have finished updating Windows RE. Restarting Windows first is safer."));
             else
                 Add("ReAgent.xml", CheckLevel.Ok,
-                    $"WinreLocation \"{config.WinreLocationPath ?? "(empty)"}\"" +
-                    (config.WinreOffset is { } offset ? $", offset {offset}" : "") + ".");
+                    Loc.T("WinreLocation \"{0}\"{1}.", config.WinreLocationPath ?? Loc.T("(empty)"),
+                        config.WinreOffset is { } offset ? Loc.T(", offset {0}", offset) : ""));
         }
         else
         {
-            Add("ReAgent.xml", CheckLevel.Warning, "C:\\Windows\\System32\\Recovery\\ReAgent.xml could not be read.");
+            Add("ReAgent.xml", CheckLevel.Warning, Loc.T("C:\\Windows\\System32\\Recovery\\ReAgent.xml could not be read."));
         }
 
         // The image files.
         if (probe.FolderError is { } folderError && probe.WimSize is null)
         {
-            Add("Windows RE files", CheckLevel.Warning, folderError switch
+            Add(Loc.T("Windows RE files"), CheckLevel.Warning, folderError switch
             {
-                "NoVolume" => "Windows has no volume on this partition, so its files cannot be looked at.",
-                "DirectoryNotFoundException" => "The partition has no \\Recovery\\WindowsRE folder.",
-                _ => $"The \\Recovery\\WindowsRE folder could not be read ({folderError})."
+                "NoVolume" => Loc.T("Windows has no volume on this partition, so its files cannot be looked at."),
+                "DirectoryNotFoundException" => Loc.T("The partition has no \\Recovery\\WindowsRE folder."),
+                _ => Loc.T("The \\Recovery\\WindowsRE folder could not be read ({0}).", folderError)
             });
             if (here && folderError == "DirectoryNotFoundException" && action == RecoveryAction.Move)
-                Add("Windows RE image", CheckLevel.Blocked,
-                    "Windows RE is registered here but its image is missing, so it could not be turned back on after the move.");
+                Add(Loc.T("Windows RE image"), CheckLevel.Blocked,
+                    Loc.T("Windows RE is registered here but its image is missing, so it could not be turned back on after the move."));
         }
         else if (probe.WimSize is { } wim)
         {
-            Add("Windows RE files", probe.SdiSize is null ? CheckLevel.Warning : CheckLevel.Ok,
-                $"Winre.wim {ByteFormatter.Format(wim)}" +
-                (probe.SdiSize is { } sdi ? $", boot.sdi {ByteFormatter.Format(sdi)}." : "; boot.sdi was not found."));
+            Add(Loc.T("Windows RE files"), probe.SdiSize is null ? CheckLevel.Warning : CheckLevel.Ok,
+                Loc.T("Winre.wim {0}{1}", ByteFormatter.Format(wim),
+                    probe.SdiSize is { } sdi ? Loc.T(", boot.sdi {0}.", ByteFormatter.Format(sdi)) : Loc.T("; boot.sdi was not found.")));
         }
         else if (here && action == RecoveryAction.Move)
         {
-            Add("Windows RE files", CheckLevel.Blocked,
-                "Windows RE is registered here but Winre.wim is not on the partition, so it could not be turned back on after the move.");
+            Add(Loc.T("Windows RE files"), CheckLevel.Blocked,
+                Loc.T("Windows RE is registered here but Winre.wim is not on the partition, so it could not be turned back on after the move."));
         }
         else
         {
-            Add("Windows RE files", CheckLevel.Warning, "Winre.wim is not on this partition.");
+            Add(Loc.T("Windows RE files"), CheckLevel.Warning, Loc.T("Winre.wim is not on this partition."));
         }
 
         // reagentc /disable copies the image to the Windows drive.
@@ -231,18 +243,18 @@ public sealed class RecoveryPartitionWorkflow(
         {
             long needed = (probe.WimSize ?? DefaultWimSize) + SystemDriveMargin;
             if (probe.SystemFree is not { } free)
-                Add("Space on the Windows drive", CheckLevel.Warning, "The free space of the Windows drive could not be read.");
+                Add(Loc.T("Space on the Windows drive"), CheckLevel.Warning, Loc.T("The free space of the Windows drive could not be read."));
             else if (free < needed)
-                Add("Space on the Windows drive", CheckLevel.Blocked,
-                    $"reagentc /disable copies the Windows RE image to the Windows drive: it needs {ByteFormatter.Format(needed)} free " +
-                    $"and has {ByteFormatter.Format(free)}. Free some space first.");
+                Add(Loc.T("Space on the Windows drive"), CheckLevel.Blocked,
+                    Loc.T("reagentc /disable copies the Windows RE image to the Windows drive: it needs {0} free and has {1}. Free some space first.",
+                        ByteFormatter.Format(needed), ByteFormatter.Format(free)));
             else
-                Add("Space on the Windows drive", CheckLevel.Ok, $"{ByteFormatter.Format(free)} free; {ByteFormatter.Format(needed)} needed.");
+                Add(Loc.T("Space on the Windows drive"), CheckLevel.Ok, Loc.T("{0} free; {1} needed.", ByteFormatter.Format(free), ByteFormatter.Format(needed)));
         }
 
         if (probe.BitLockerProtection == 1)
             Add("BitLocker", CheckLevel.Warning,
-                "BitLocker protects the Windows drive. Keep its recovery key at hand: Windows may ask for it after changes to the boot setup.");
+                Loc.T("BitLocker protects the Windows drive. Keep its recovery key at hand: Windows may ask for it after changes to the boot setup."));
 
         return new RecoveryPreflight(target, action, probe, identity, checks);
     }
@@ -256,7 +268,7 @@ public sealed class RecoveryPartitionWorkflow(
     {
         ArgumentNullException.ThrowIfNull(preflight);
         if (preflight.Action != RecoveryAction.Move || preflight.Blocked || preflight.Probe is not { } probe || preflight.Identity is not { } identity)
-            throw new InvalidOperationException("The checks did not allow the move.");
+            throw new InvalidOperationException(Loc.T("The checks did not allow the move."));
 
         var target = preflight.Target;
         bool manage = preflight.WinReHere;   // only the partition Windows RE is registered on needs disable/enable
@@ -277,7 +289,7 @@ public sealed class RecoveryPartitionWorkflow(
             Note("[simulation] Check the partition entry, file system, label, reagentc /info, the image files, dism /Get-WimInfo and Repair-Volume -Scan.");
             if (probe.Letter is null) Note("[simulation] Remove the temporary drive letter.");
             for (int i = 0; i < MoveSteps.Count; i++) Step(i, CloneStepState.Skipped);
-            return new RecoveryWorkflowResult(true, true, "Simulation: nothing was changed.", "Simulation: nothing was changed.", [], null);
+            return new RecoveryWorkflowResult(true, true, Loc.T("Simulation: nothing was changed."), Loc.T("Simulation: nothing was changed."), [], null);
         }
 
         // 1. Save the settings
@@ -292,8 +304,8 @@ public sealed class RecoveryPartitionWorkflow(
             if (await DisableAsync(target, Note, ct) is { } disableError)
             {
                 Step(MoveDisable, CloneStepState.Failed);
-                return new RecoveryWorkflowResult(false, true, "Not moved: nothing was changed.",
-                    "Left as it was (reagentc /disable failed: " + disableError + ").", warnings, backup);
+                return new RecoveryWorkflowResult(false, true, Loc.T("Not moved: nothing was changed."),
+                    Loc.T("Left as it was (reagentc /disable failed: {0}).", disableError), warnings, backup);
             }
             Step(MoveDisable, CloneStepState.Done);
         }
@@ -306,7 +318,7 @@ public sealed class RecoveryPartitionWorkflow(
         char? temporary = null;
         string partitionText;
         bool partitionOk = false;
-        string winReText = manage ? "" : "Not changed (Windows RE is not registered on this partition).";
+        string winReText = manage ? "" : Loc.T("Not changed (Windows RE is not registered on this partition).");
         bool winReOk = !manage;
 
         try
@@ -319,7 +331,7 @@ public sealed class RecoveryPartitionWorkflow(
                 if (temporary is null)
                 {
                     Step(MoveLetter, CloneStepState.Failed);
-                    partitionText = "Not moved: no drive letter could be given to it. Nothing was changed.";
+                    partitionText = Loc.T("Not moved: no drive letter could be given to it. Nothing was changed.");
                     if (manage) (winReOk, winReText) = await RestoreAsync(target, null, Note, ct);
                     return new RecoveryWorkflowResult(false, winReOk, partitionText, winReText, warnings, backup);
                 }
@@ -334,7 +346,7 @@ public sealed class RecoveryPartitionWorkflow(
 
             // 4. Move: the same code as "Move partition"
             Step(MoveCopy, CloneStepState.Running);
-            Note($"Moving the partition. {MovePartition.PowerLossWarning}");
+            using (Loc.English()) Note($"Moving the partition. {MovePartition.PowerLossWarning}");
             try
             {
                 var request = new PartitionMoveRequest(target.DiskNumber, target.PartitionNumber, letter.Value, target.Offset, target.Size, newOffset);
@@ -347,13 +359,13 @@ public sealed class RecoveryPartitionWorkflow(
                 Step(MoveCopy, CloneStepState.Failed);
                 Note("The move failed: " + ex.Message);
                 partitionText = ex is InvalidOperationException
-                    ? "Not moved: " + ex.Message + " Nothing was written."
-                    : "FAILED: " + ex.Message;
+                    ? Loc.T("Not moved: {0} Nothing was written.", ex.Message)
+                    : Loc.T("FAILED: {0}", ex.Message);
                 // The image is on the Windows drive since /disable, so Windows RE can be turned on again either way.
                 if (manage) (winReOk, winReText) = await RestoreAsync(target, null, Note, ct);
                 return new RecoveryWorkflowResult(false, winReOk, partitionText, winReText, warnings, backup);
             }
-            partitionText = $"Moved to {newOffset:N0} bytes ({ByteFormatter.Format(newOffset)}).";
+            partitionText = Loc.T("Moved to {0:N0} bytes ({1}).", newOffset, ByteFormatter.Format(newOffset));
 
             // 5. Turn Windows RE back on
             if (manage)
@@ -390,9 +402,8 @@ public sealed class RecoveryPartitionWorkflow(
                 Step(MoveUnletter, CloneStepState.Running);
                 bool hidden = await RemoveLettersAsync(target, Note, CancellationToken.None);
                 if (!hidden)
-                    warnings.Add("The temporary drive letter could not be removed. In PowerShell as administrator run: " +
-                                 $"Remove-PartitionAccessPath -DiskNumber {target.DiskNumber} -PartitionNumber {target.PartitionNumber} " +
-                                 "-AccessPath X:\\ (X = the letter the recovery partition has now).");
+                    warnings.Add(Loc.T("The temporary drive letter could not be removed. In PowerShell as administrator run: Remove-PartitionAccessPath -DiskNumber {0} -PartitionNumber {1} -AccessPath X:\\ (X = the letter the recovery partition has now).",
+                        target.DiskNumber, target.PartitionNumber));
                 Step(MoveUnletter, hidden ? CloneStepState.Done : CloneStepState.Failed);
             }
             else
@@ -412,7 +423,7 @@ public sealed class RecoveryPartitionWorkflow(
     {
         ArgumentNullException.ThrowIfNull(preflight);
         if (preflight.Action != RecoveryAction.Delete || preflight.Blocked)
-            throw new InvalidOperationException("The checks did not allow the deletion.");
+            throw new InvalidOperationException(Loc.T("The checks did not allow the deletion."));
 
         var target = preflight.Target;
         bool manage = preflight.WinReHere;
@@ -428,7 +439,7 @@ public sealed class RecoveryPartitionWorkflow(
             Note("[simulation] " + DeleteScript(target));
             if (manage) Note("[simulation] reagentc /enable (Windows RE then runs from the Windows drive)");
             for (int i = 0; i < DeleteSteps.Count; i++) Step(i, CloneStepState.Skipped);
-            return new RecoveryWorkflowResult(true, true, "Simulation: nothing was changed.", "Simulation: nothing was changed.", [], null);
+            return new RecoveryWorkflowResult(true, true, Loc.T("Simulation: nothing was changed."), Loc.T("Simulation: nothing was changed."), [], null);
         }
 
         Step(DeleteBackup, CloneStepState.Running);
@@ -441,8 +452,8 @@ public sealed class RecoveryPartitionWorkflow(
             if (await DisableAsync(target, Note, ct) is { } disableError)
             {
                 Step(DeleteDisable, CloneStepState.Failed);
-                return new RecoveryWorkflowResult(false, true, "Not deleted: nothing was changed.",
-                    "Left as it was (reagentc /disable failed: " + disableError + ").", warnings, backup);
+                return new RecoveryWorkflowResult(false, true, Loc.T("Not deleted: nothing was changed."),
+                    Loc.T("Left as it was (reagentc /disable failed: {0}).", disableError), warnings, backup);
             }
             Step(DeleteDisable, CloneStepState.Done);
         }
@@ -459,13 +470,13 @@ public sealed class RecoveryPartitionWorkflow(
             Step(DeleteRemove, CloneStepState.Failed);
             var (ok, text) = manage
                 ? await RestoreAsync(target, null, Note, ct)
-                : (true, "Not changed.");
-            return new RecoveryWorkflowResult(false, ok, "Not deleted: " + Describe(deleted), text, warnings, backup);
+                : (true, Loc.T("Not changed."));
+            return new RecoveryWorkflowResult(false, ok, Loc.T("Not deleted: {0}", Describe(deleted)), text, warnings, backup);
         }
         Step(DeleteRemove, CloneStepState.Done);
 
         bool winReOk = true;
-        string winReText = "Not changed (Windows RE was not registered on this partition).";
+        string winReText = Loc.T("Not changed (Windows RE was not registered on this partition).");
         if (manage)
         {
             Step(DeleteEnable, CloneStepState.Running);
@@ -473,14 +484,12 @@ public sealed class RecoveryPartitionWorkflow(
             var (after, _) = await ProbeWinReAsync(ct);
             if (after is { } location)
             {
-                winReText = $"Turned back on: it now runs from {location}.";
-                Note(winReText);
+                winReText = Say(() => Loc.T("Turned back on: it now runs from {0}.", location), Note);
             }
             else
             {
                 winReOk = false;
-                winReText = "Could not be turned back on. " + ManualEnable;
-                Note(winReText);
+                winReText = Say(() => Loc.T("Could not be turned back on. {0}", ManualEnable), Note);
             }
             Step(DeleteEnable, winReOk ? CloneStepState.Done : CloneStepState.Failed);
         }
@@ -493,11 +502,11 @@ public sealed class RecoveryPartitionWorkflow(
         try
         {
             if (_loadLayout(target.DiskNumber).Partitions.Any(p => p.Offset == target.Offset))
-                warnings.Add("The partition table still has a partition at the old position. Refresh the disks and check it.");
+                warnings.Add(Loc.T("The partition table still has a partition at the old position. Refresh the disks and check it."));
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or Win32Exception)
         {
-            warnings.Add("The partition table could not be read back: " + ex.Message);
+            warnings.Add(Loc.T("The partition table could not be read back: {0}", ex.Message));
         }
         Step(DeleteVerify, warnings.Count == 0 ? CloneStepState.Done : CloneStepState.Failed);
 
@@ -545,14 +554,13 @@ public sealed class RecoveryPartitionWorkflow(
             string bcd = Path.Combine(folder, "BCD-backup");
             var export = await executor.ExecuteAsync(Native("bcdedit.exe", $"/export '{bcd.Replace("'", "''")}'"), ct);
             if (!export.Success)
-                warnings.Add("The boot store could not be exported (bcdedit /export): " + Describe(export));
+                warnings.Add(Loc.T("The boot store could not be exported (bcdedit /export): {0}", Describe(export)));
             note($"Settings saved in {folder}.");
             return folder;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            warnings.Add("The Windows RE settings could not be saved: " + ex.Message);
-            note(warnings[^1]);
+            warnings.Add(Say(() => Loc.T("The Windows RE settings could not be saved: {0}", ex.Message), note));
             return null;
         }
     }
@@ -569,8 +577,8 @@ public sealed class RecoveryPartitionWorkflow(
             return null;
         }
         return location.IsOn(target.DiskNumber, target.PartitionNumber)
-            ? "it is still enabled. " + Describe(result)
-            : $"it is still enabled on {location}.";
+            ? Loc.T("it is still enabled. {0}", Describe(result))
+            : Loc.T("it is still enabled on {0}.", location);
     }
 
     /// <summary>
@@ -582,7 +590,7 @@ public sealed class RecoveryPartitionWorkflow(
         Report(await executor.ExecuteAsync(Reagent("/enable"), ct), note);
         var (location, _) = await ProbeWinReAsync(ct);
         if (location?.IsOn(target.DiskNumber, target.PartitionNumber) == true)
-            return Done($"Turned back on, on the recovery partition ({location.Path}).");
+            return Done(() => Loc.T("Turned back on, on the recovery partition ({0}).", location.Path));
 
         // Not on the partition: point it there explicitly, if the image is still on the partition.
         if (letter is { } l)
@@ -596,23 +604,17 @@ public sealed class RecoveryPartitionWorkflow(
                 Report(await executor.ExecuteAsync(Reagent("/enable"), ct), note);
                 (location, _) = await ProbeWinReAsync(ct);
                 if (location?.IsOn(target.DiskNumber, target.PartitionNumber) == true)
-                    return Done($"Turned back on, on the recovery partition ({location.Path}).");
+                    return Done(() => Loc.T("Turned back on, on the recovery partition ({0}).", location.Path));
             }
         }
 
         if (location is not null)
-            return Done($"Turned back on, but it runs from {location} instead of the recovery partition. " +
-                        "It works from there; nothing else is needed.");
+            return Done(() => Loc.T("Turned back on, but it runs from {0} instead of the recovery partition. It works from there; nothing else is needed.", location));
 
         note("Windows RE could not be turned back on.");
-        return (false, "NOT turned back on. " + ManualEnable +
-                       " If it says the image was not found, see the \"Windows recovery partition\" section of the README.");
+        return (false, Loc.T("NOT turned back on. {0} If it says the image was not found, see the \"Windows recovery partition\" section of the README.", ManualEnable));
 
-        (bool, string) Done(string text)
-        {
-            note(text);
-            return (true, text);
-        }
+        (bool, string) Done(Func<string> text) => (true, Say(text, note));
     }
 
     /// <summary>The first letter of <see cref="TempLetters.Order"/> that Windows accepts, or null when none does.</summary>
@@ -631,7 +633,7 @@ public sealed class RecoveryPartitionWorkflow(
                 note($"Temporary drive letter: {candidate}:.");
                 return candidate;
             }
-            note($"{candidate}: could not be used ({Describe(result)}); trying the next letter.");
+            using (Loc.English()) note($"{candidate}: could not be used ({Describe(result)}); trying the next letter.");
         }
         return null;
     }
@@ -653,30 +655,30 @@ public sealed class RecoveryPartitionWorkflow(
         RecoveryTarget target, PartitionIdentity before, RecoveryProbe original, RecoveryProbe? after, long newOffset,
         char? letter, bool winReOnPartition, List<string> warnings, Action<string> note, CancellationToken ct)
     {
-        void Problem(string text) { warnings.Add(text); note("Check failed: " + text); }
+        void Problem(Func<string> text) { warnings.Add(Say(text, line => note("Check failed: " + line))); }
         void Fine(string text) => note("✔ " + text);
 
         try
         {
             var now = _loadLayout(target.DiskNumber).IdentityOf(target.PartitionNumber);
-            if (now.Offset != newOffset) Problem($"The partition starts at {now.Offset:N0} bytes instead of {newOffset:N0}.");
-            else if (!now.SameExceptOffset(before)) Problem($"The partition entry changed: before {before}; now {now}.");
+            if (now.Offset != newOffset) Problem(() => Loc.T("The partition starts at {0:N0} bytes instead of {1:N0}.", now.Offset, newOffset));
+            else if (!now.SameExceptOffset(before)) Problem(() => Loc.T("The partition entry changed: before {0}; now {1}.", before, now));
             else Fine($"Partition entry kept, now at {newOffset:N0} bytes: {now}.");
         }
         catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or IOException
                                        or UnauthorizedAccessException or Win32Exception)
         {
-            Problem("The partition table could not be read back: " + ex.Message);
+            Problem(() => Loc.T("The partition table could not be read back: {0}", ex.Message));
         }
 
         if (after is null)
         {
-            Problem("The partition could not be read after the move.");
+            Problem(() => Loc.T("The partition could not be read after the move."));
             return;
         }
         if (!string.Equals(after.FileSystem, original.FileSystem, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(after.Label ?? "", original.Label ?? "", StringComparison.Ordinal))
-            Problem($"File system or label changed: was {original.FileSystem} \"{original.Label}\", now {after.FileSystem} \"{after.Label}\".");
+            Problem(() => Loc.T("File system or label changed: was {0} \"{1}\", now {2} \"{3}\".", original.FileSystem, original.Label, after.FileSystem, after.Label));
         else
             Fine($"File system {after.FileSystem}, label \"{after.Label}\".");
 
@@ -685,12 +687,12 @@ public sealed class RecoveryPartitionWorkflow(
             if (after.Location?.IsOn(target.DiskNumber, target.PartitionNumber) == true)
             {
                 Fine($"reagentc /info: {after.Location.Path}.");
-                if (after.WimSize is null) Problem("Winre.wim is not on the partition although Windows RE points to it.");
-                else if (after.SdiSize is null && original.SdiSize is not null) Problem("boot.sdi is no longer on the partition.");
+                if (after.WimSize is null) Problem(() => Loc.T("Winre.wim is not on the partition although Windows RE points to it."));
+                else if (after.SdiSize is null && original.SdiSize is not null) Problem(() => Loc.T("boot.sdi is no longer on the partition."));
                 else Fine("Winre.wim is on the partition" + (after.SdiSize is null ? "." : ", with boot.sdi."));
             }
             if (after.Config is { HasStagedImage: true } && original.Config is not { HasStagedImage: true })
-                Problem("ReAgent.xml now reports a staged Windows RE image (WinREStaged).");
+                Problem(() => Loc.T("ReAgent.xml now reports a staged Windows RE image (WinREStaged)."));
         }
 
         if (letter is not { } l) return;
@@ -701,14 +703,14 @@ public sealed class RecoveryPartitionWorkflow(
             var dism = await executor.ExecuteAsync(
                 Native("dism.exe", $"/English /Get-WimInfo /WimFile:{d}:\\Recovery\\WindowsRE\\Winre.wim /Index:1"), ct);
             if (dism.Success) Fine("DISM reads Winre.wim.");
-            else Problem("DISM could not read Winre.wim: " + Describe(dism));
+            else Problem(() => Loc.T("DISM could not read Winre.wim: {0}", Describe(dism)));
         }
 
         var scan = await executor.ExecuteAsync(new CheckVolume(d).GenerateScript(), ct);
         if (scan.Success && scan.Output.Contains("NoErrorsFound", StringComparison.OrdinalIgnoreCase))
             Fine("File system check: no errors.");
         else
-            Problem("The file system check did not report \"no errors\": " + Describe(scan));
+            Problem(() => Loc.T("The file system check did not report \"no errors\": {0}", Describe(scan)));
     }
 
     // ------------------------------------------------------------------ Scripts
@@ -737,7 +739,7 @@ public sealed class RecoveryPartitionWorkflow(
     private static string Describe(CommandResult result)
     {
         string text = (string.IsNullOrWhiteSpace(result.Error) ? result.Output : result.Error).Trim();
-        return text.Length == 0 ? $"exit code {result.ExitCode}" : text;
+        return text.Length == 0 ? Loc.T("exit code {0}", result.ExitCode) : text;
     }
 
     private static IReadOnlyCollection<char> DefaultUsedLetters() =>

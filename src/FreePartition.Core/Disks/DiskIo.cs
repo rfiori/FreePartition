@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Disks;
 
@@ -28,7 +29,7 @@ internal static partial class DiskIo
         {
             int error = Marshal.GetLastPInvokeError();
             handle.Dispose();
-            throw new Win32Exception(error, $"Could not open {path} (run as administrator).");
+            throw new Win32Exception(error, Loc.T("Could not open {0} (run as administrator).", path));
         }
         return handle;
     }
@@ -41,7 +42,7 @@ internal static partial class DiskIo
     {
         var buffer = new byte[8];
         if (!DeviceIoControl(device, IoctlDiskGetLengthInfo, default, 0, buffer, buffer.Length, out _, IntPtr.Zero))
-            throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read the size of the disk.");
+            throw new Win32Exception(Marshal.GetLastPInvokeError(), Loc.T("Could not read the size of the disk."));
         return BitConverter.ToInt64(buffer, 0);
     }
 
@@ -51,7 +52,7 @@ internal static partial class DiskIo
         var buffer = new byte[256];
         if (!DeviceIoControl(disk, IoctlDiskGetDriveGeometryEx, default, 0, buffer, buffer.Length, out int returned, IntPtr.Zero)
             || returned < 24)
-            throw new Win32Exception(Marshal.GetLastPInvokeError(), "Could not read the sector size of the disk.");
+            throw new Win32Exception(Marshal.GetLastPInvokeError(), Loc.T("Could not read the sector size of the disk."));
         return BitConverter.ToInt32(buffer, 20);
     }
 
@@ -61,7 +62,7 @@ internal static partial class DiskIo
         var buffer = new byte[8 + 24 * 32];
         if (!DeviceIoControl(volume, IoctlVolumeGetVolumeDiskExtents, default, 0, buffer, buffer.Length, out _, IntPtr.Zero)
             && Marshal.GetLastPInvokeError() != ErrorMoreData)
-            throw new Win32Exception(Marshal.GetLastPInvokeError(), $"Could not identify the partition of {name}.");
+            throw new Win32Exception(Marshal.GetLastPInvokeError(), Loc.T("Could not identify the partition of {0}.", name));
 
         int count = (int)Math.Min(BitConverter.ToUInt32(buffer, 0), 32);
         var extents = new List<(int, long, long)>(count);

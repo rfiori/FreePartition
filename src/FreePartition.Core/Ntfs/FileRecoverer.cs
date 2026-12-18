@@ -1,5 +1,6 @@
 using System.Buffers;
 using FreePartition.Core.Disks;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Ntfs;
 
@@ -17,13 +18,13 @@ public sealed class FileRecoverer
     public string Recover(ScanResult result, DeletedFile file, string destinationFolder, bool keepFolders = false)
     {
         if (!file.IsRecoverable)
-            throw new InvalidOperationException("This file cannot be recovered (compressed, encrypted or without data).");
+            throw new InvalidOperationException(Loc.T("This file cannot be recovered (compressed, encrypted or without data)."));
         if (!file.CanRecover)
-            throw new InvalidOperationException("This file cannot be recovered: its data was overwritten with zeros.");
+            throw new InvalidOperationException(Loc.T("This file cannot be recovered: its data was overwritten with zeros."));
 
         if (VolumeNames.IsOnVolume(destinationFolder, result.Drive))
             throw new InvalidOperationException(
-                $"Choose a folder on ANOTHER disk. Writing to {VolumeNames.Describe(result.Drive)} may overwrite the data you want to recover.");
+                Loc.T("Choose a folder on ANOTHER disk. Writing to {0} may overwrite the data you want to recover.", VolumeNames.Describe(result.Drive)));
 
         if (keepFolders)
             destinationFolder = Path.Combine([destinationFolder, .. FolderSegments(file.Path)]);

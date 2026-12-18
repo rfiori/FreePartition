@@ -1,3 +1,5 @@
+using FreePartition.Core.Localization;
+
 namespace FreePartition.Core.Operations;
 
 public sealed record OperationResult(DiskOperation Operation, bool Success, string Detail);
@@ -32,7 +34,7 @@ public sealed class OperationQueue
         Check(operation);
 
         _pending.Add(operation);
-        _log.Log($"QUEUED: {operation.Description}");
+        using (Loc.English()) _log.Log($"QUEUED: {operation.Description}");
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -41,7 +43,7 @@ public sealed class OperationQueue
         bool removed = _pending.Remove(operation);
         if (removed)
         {
-            _log.Log($"REMOVED FROM QUEUE: {operation.Description}");
+            using (Loc.English()) _log.Log($"REMOVED FROM QUEUE: {operation.Description}");
             Changed?.Invoke(this, EventArgs.Empty);
         }
         return removed;
@@ -83,30 +85,33 @@ public sealed class OperationQueue
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {
                 results.Add(new OperationResult(operation, false, ex.Message));
-                _log.Log($"REFUSED: {operation.Description} :: {ex.Message}");
-                progress?.Report($"✖ {operation.Description}: {ex.Message}");
+                string english = EnglishFailure(operation) ?? ex.Message;
+                using (Loc.English()) _log.Log($"REFUSED: {operation.Description} :: {english}");
+                using (Loc.English()) progress?.Report($"✖ {operation.Description}: {english}");
                 break;
             }
 
             if (simulation)
             {
-                _log.Log($"SIMULATION: {operation.Description} :: {script}");
-                progress?.Report($"[simulation] {operation.Description}{Environment.NewLine}    {script}");
+                using (Loc.English()) _log.Log($"SIMULATION: {operation.Description} :: {script}");
+                using (Loc.English()) progress?.Report($"[simulation] {operation.Description}{Environment.NewLine}    {script}");
                 results.Add(new OperationResult(operation, true, script));
                 continue;
             }
 
-            _log.Log($"STARTING: {operation.Description} :: {script}");
-            progress?.Report($"Running: {operation.Description}...");
+            using (Loc.English()) _log.Log($"STARTING: {operation.Description} :: {script}");
+            using (Loc.English()) progress?.Report($"Running: {operation.Description}...");
 
             CommandResult result;
             try
             {
-                result = await operation.RunAsync(executor, script, progress, ct);
+                // English scope: what the run reports, returns or throws goes to the log as it is.
+                using (Loc.English())
+                    result = await operation.RunAsync(executor, script, progress, ct);
             }
             catch (OperationCanceledException)
             {
-                _log.Log($"CANCELED: {operation.Description}");
+                using (Loc.English()) _log.Log($"CANCELED: {operation.Description}");
                 throw;
             }
             catch (Exception ex)
@@ -117,8 +122,8 @@ public sealed class OperationQueue
             if (result.Success)
             {
                 _pending.Remove(operation);
-                _log.Log($"COMPLETED: {operation.Description}");
-                progress?.Report($"✔ {operation.Description}");
+                using (Loc.English()) _log.Log($"COMPLETED: {operation.Description}");
+                using (Loc.English()) progress?.Report($"✔ {operation.Description}");
                 if (operation.ShowsOutput && !string.IsNullOrWhiteSpace(result.Output))
                     progress?.Report("    " + result.Output.Trim().ReplaceLineEndings(Environment.NewLine + "    "));
                 results.Add(new OperationResult(operation, true, result.Output.Trim()));
@@ -127,14 +132,33 @@ public sealed class OperationQueue
             else
             {
                 string error = string.IsNullOrWhiteSpace(result.Error) ? result.Output.Trim() : result.Error.Trim();
-                _log.Log($"FAILED: {operation.Description} :: {error}");
-                progress?.Report($"✖ {operation.Description}: {error}");
+                using (Loc.English()) _log.Log($"FAILED: {operation.Description} :: {error}");
+                using (Loc.English()) progress?.Report($"✖ {operation.Description}: {error}");
                 results.Add(new OperationResult(operation, false, error));
                 break;   // do not continue after a failure
             }
         }
 
         return results;
+    }
+
+    /// <summary>The refusal text in English (for the log), or null when the operation is not refused.</summary>
+    private string? EnglishFailure(DiskOperation operation)
+    {
+        using (Loc.English())
+        {
+            try
+            {
+                operation.Validate();
+                Check(operation);
+                operation.GenerateScript();
+                return null;
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return ex.Message;
+            }
+        }
     }
 
     private void Check(DiskOperation operation)
@@ -144,7 +168,7 @@ public sealed class OperationQueue
             && operation.AffectedDrives.Contains(protectedDrive))
         {
             throw new InvalidOperationException(
-                $"This operation is not allowed on the system drive ({protectedDrive}:).");
+                Loc.T("This operation is not allowed on the system drive ({0}:).", protectedDrive));
         }
     }
 }

@@ -1,3 +1,5 @@
+using FreePartition.Core.Localization;
+
 namespace FreePartition.Core.Disks;
 
 public enum HealthLevel
@@ -20,6 +22,37 @@ public sealed record SmartAttribute(
 {
     /// <summary>The normalized value dropped to or below its threshold (a threshold of 0 means "none").</summary>
     public bool Failing => Threshold > 0 && Current <= Threshold;
+
+    /// <summary>The attribute name translated for display; <see cref="Name"/> stays English.</summary>
+    public string DisplayName => Name switch
+    {
+        "Read error rate" => Loc.T("Read error rate"),
+        "Spin-up time" => Loc.T("Spin-up time"),
+        "Start/stop count" => Loc.T("Start/stop count"),
+        "Reallocated sector count" => Loc.T("Reallocated sector count"),
+        "Seek error rate" => Loc.T("Seek error rate"),
+        "Power-on hours" => Loc.T("Power-on hours"),
+        "Spin retry count" => Loc.T("Spin retry count"),
+        "Power cycle count" => Loc.T("Power cycle count"),
+        "Wear leveling count" => Loc.T("Wear leveling count"),
+        "Runtime bad block count" => Loc.T("Runtime bad block count"),
+        "Reported uncorrectable errors" => Loc.T("Reported uncorrectable errors"),
+        "Airflow temperature" => Loc.T("Airflow temperature"),
+        "G-sense error rate" => Loc.T("G-sense error rate"),
+        "Power-off retract count" => Loc.T("Power-off retract count"),
+        "Load/unload cycle count" => Loc.T("Load/unload cycle count"),
+        "Temperature" => Loc.T("Temperature"),
+        "Reallocation event count" => Loc.T("Reallocation event count"),
+        "Current pending sector count" => Loc.T("Current pending sector count"),
+        "Offline uncorrectable sector count" => Loc.T("Offline uncorrectable sector count"),
+        "UDMA CRC error count" => Loc.T("UDMA CRC error count"),
+        "SSD life left" => Loc.T("SSD life left"),
+        "Media wearout indicator" => Loc.T("Media wearout indicator"),
+        "Total LBAs written" => Loc.T("Total LBAs written"),
+        "Total LBAs read" => Loc.T("Total LBAs read"),
+        _ when Name == $"Attribute {Id}" => Loc.T("Attribute {0}", Id),
+        _ => Name
+    };
 }
 
 /// <summary>Health report of one physical disk.</summary>
@@ -35,7 +68,17 @@ public sealed record DiskHealth(
     int? WearPercent,
     IReadOnlyList<SmartAttribute> Attributes,
     IReadOnlyList<KeyValuePair<string, string>> Details,
-    string? SmartUnavailable = null);
+    string? SmartUnavailable = null)
+{
+    /// <summary><see cref="HealthStatus"/> translated for display (the raw value stays English).</summary>
+    public string? HealthStatusText => HealthStatus switch
+    {
+        "Healthy" => Loc.T("Healthy"),
+        "Warning" => Loc.T("Warning"),
+        "Unhealthy" => Loc.T("Unhealthy"),
+        _ => HealthStatus
+    };
+}
 
 /// <summary>Parses the raw S.M.A.R.T. tables returned by the Windows ATA storage driver.</summary>
 public static class SmartParser
@@ -130,36 +173,36 @@ public static class SmartParser
     {
         bool known = healthStatus is not null || predictFailure is not null || attributes.Count > 0 || nvme is not null;
         if (!known)
-            return (HealthLevel.Unknown, "S.M.A.R.T. data is not available for this disk.");
+            return (HealthLevel.Unknown, Loc.T("S.M.A.R.T. data is not available for this disk."));
 
         var critical = new List<string>();
         var warnings = new List<string>();
 
-        if (predictFailure == true) critical.Add("the drive predicts an imminent failure");
+        if (predictFailure == true) critical.Add(Loc.T("the drive predicts an imminent failure"));
         if (string.Equals(healthStatus, "Unhealthy", StringComparison.OrdinalIgnoreCase))
-            critical.Add("Windows reports the disk as unhealthy");
+            critical.Add(Loc.T("Windows reports the disk as unhealthy"));
         foreach (var a in attributes.Where(a => a.Failing))
-            critical.Add($"{a.Name} is at or below its threshold");
+            critical.Add(Loc.T("{0} is at or below its threshold", a.DisplayName));
 
         if (nvme is not null)
         {
-            if ((nvme.CriticalWarning & 0x1F) != 0) critical.Add($"the drive reports a critical warning (0x{nvme.CriticalWarning:X2})");
-            if (nvme.AvailableSparePercent < nvme.SpareThresholdPercent) critical.Add("spare capacity is below its threshold");
-            if (nvme.MediaErrors > 0) warnings.Add($"media errors: {nvme.MediaErrors}");
+            if ((nvme.CriticalWarning & 0x1F) != 0) critical.Add(Loc.T("the drive reports a critical warning (0x{0:X2})", nvme.CriticalWarning));
+            if (nvme.AvailableSparePercent < nvme.SpareThresholdPercent) critical.Add(Loc.T("spare capacity is below its threshold"));
+            if (nvme.MediaErrors > 0) warnings.Add(Loc.T("media errors: {0}", nvme.MediaErrors));
         }
 
         if (string.Equals(healthStatus, "Warning", StringComparison.OrdinalIgnoreCase))
-            warnings.Add("Windows reports a health warning");
+            warnings.Add(Loc.T("Windows reports a health warning"));
         foreach (byte id in new byte[] { 5, 197, 198 })
             if (attributes.FirstOrDefault(a => a.Id == id) is { Raw: > 0 } bad)
-                warnings.Add($"{bad.Name}: {bad.Raw}");
-        if (wearPercent >= 90) warnings.Add($"{wearPercent}% of the rated endurance is used");
-        if (temperatureCelsius >= 60) warnings.Add($"temperature is {temperatureCelsius} °C");
+                warnings.Add(Loc.T("{0}: {1}", bad.DisplayName, bad.Raw));
+        if (wearPercent >= 90) warnings.Add(Loc.T("{0}% of the rated endurance is used", wearPercent));
+        if (temperatureCelsius >= 60) warnings.Add(Loc.T("temperature is {0} °C", temperatureCelsius));
 
         if (critical.Count > 0)
-            return (HealthLevel.Critical, "Back up your data now: " + string.Join("; ", critical) + ".");
+            return (HealthLevel.Critical, Loc.T("Back up your data now: {0}.", string.Join("; ", critical)));
         if (warnings.Count > 0)
-            return (HealthLevel.Warning, "Attention: " + string.Join("; ", warnings) + ".");
-        return (HealthLevel.Good, "No problems detected.");
+            return (HealthLevel.Warning, Loc.T("Attention: {0}.", string.Join("; ", warnings)));
+        return (HealthLevel.Good, Loc.T("No problems detected."));
     }
 }

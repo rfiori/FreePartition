@@ -1,3 +1,5 @@
+using FreePartition.Core.Localization;
+
 namespace FreePartition.Core.Disks;
 
 public enum AlignmentStatus
@@ -36,8 +38,8 @@ public static class PartitionAlignment
     /// <summary>Short text for the UI.</summary>
     public static string Describe(AlignmentStatus status) => status switch
     {
-        AlignmentStatus.Aligned => "Aligned to 1 MB",
-        AlignmentStatus.AlignedTo4K => "Aligned to 4 KB (not to 1 MB)",
-        _ => "Not aligned to 4 KB: this can slow down SSDs and 4 KB-sector disks"
+        AlignmentStatus.Aligned => Loc.T("Aligned to 1 MB"),
+        AlignmentStatus.AlignedTo4K => Loc.T("Aligned to 4 KB (not to 1 MB)"),
+        _ => Loc.T("Not aligned to 4 KB: this can slow down SSDs and 4 KB-sector disks")
     };
 }

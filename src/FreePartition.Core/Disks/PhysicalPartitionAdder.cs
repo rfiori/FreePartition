@@ -1,5 +1,6 @@
 using FreePartition.Core.Operations;
 using static FreePartition.Core.Disks.DiskIo;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Disks;
 
@@ -35,7 +36,7 @@ public sealed class PhysicalPartitionAdder : IPartitionAdder
         catch (InvalidDataException ex)
         {
             throw new InvalidOperationException(
-                $"Disk {request.DiskNumber} has no usable partition table ({ex.Message}). Initialize it first (as MBR or GPT), then restore the partitions.", ex);
+                Loc.T("Disk {0} has no usable partition table ({1}). Initialize it first (as MBR or GPT), then restore the partitions.", request.DiskNumber, ex.Message), ex);
         }
         byte[] updated = layout.WithAddedPartition(request.Offset, request.Length, TypeCode(request.FileSystem), ReadSectorSize(disk));
 
@@ -46,10 +47,7 @@ public sealed class PhysicalPartitionAdder : IPartitionAdder
         catch (UnauthorizedAccessException)
         {
             throw new InvalidOperationException(
-                "Windows blocked FreePartition from writing to the disk, most likely Controlled folder access " +
-                "(ransomware protection) or an antivirus. Nothing was changed. Allow FreePartition.exe in Windows " +
-                "Security > Virus & threat protection > Ransomware protection > Allow an app through Controlled " +
-                "folder access, then queue the restore again.");
+                PhysicalDiskMover.WriteBlockedMessage(Loc.T("queue the restore again"), '?'));
         }
         Control(disk, IoctlDiskUpdateProperties);
     }

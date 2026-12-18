@@ -1,3 +1,4 @@
+using FreePartition.Core.Localization;
 using FreePartition.Core.Disks;
 using FreePartition.Core.Util;
 
@@ -35,8 +36,8 @@ public sealed record RestorePartition(
     private const long MinimumSize = 1L << 20;   // 1 MiB
 
     public override string Description =>
-        $"Restore the {FileSystem} partition of {ByteFormatter.Format(SizeBytes)} at {ByteFormatter.Format(OffsetBytes)} on disk {DiskNumber} " +
-        "(only the partition table is written; its files are not touched)";
+        Loc.T("Restore the {0} partition of {1} at {2} on disk {3} (only the partition table is written; its files are not touched)",
+            FileSystem, ByteFormatter.Format(SizeBytes), ByteFormatter.Format(OffsetBytes), DiskNumber);
 
     public override bool Destructive => false;
     public override bool ForbiddenOnSystemDrive => false;
@@ -45,12 +46,12 @@ public sealed record RestorePartition(
     public override void Validate()
     {
         if (DiskNumber < 0)
-            throw new ArgumentException("Invalid disk number.");
+            throw new ArgumentException(Loc.T("Invalid disk number."));
         if (!Enum.IsDefined(FileSystem))
-            throw new ArgumentException("Invalid file system. Use NTFS, FAT32 or exFAT.");
+            throw new ArgumentException(Loc.T("Invalid file system. Use NTFS, FAT32 or exFAT."));
         if (OffsetBytes < 0 || SizeBytes < MinimumSize
             || OffsetBytes % DriveLayout.MinSectorSize != 0 || SizeBytes % DriveLayout.MinSectorSize != 0)
-            throw new ArgumentException("Invalid partition position.");
+            throw new ArgumentException(Loc.T("Invalid partition position."));
     }
 
     /// <summary>

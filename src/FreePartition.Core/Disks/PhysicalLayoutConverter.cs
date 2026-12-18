@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using FreePartition.Core.Operations;
 using Microsoft.Win32.SafeHandles;
 using static FreePartition.Core.Disks.DiskIo;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Disks;
 
@@ -85,7 +86,7 @@ public sealed class PhysicalLayoutConverter : ILayoutConverter
     private static Plan MakePlan(int diskNumber, SafeFileHandle disk, DiskPartitionStyle target)
     {
         if (!Enum.IsDefined(target))
-            throw new InvalidOperationException("Invalid partition style. Use MBR or GPT.");
+            throw new InvalidOperationException(Loc.T("Invalid partition style. Use MBR or GPT."));
 
         long length = ReadLength(disk);
         int sectorSize = ReadSectorSize(disk);
@@ -97,7 +98,7 @@ public sealed class PhysicalLayoutConverter : ILayoutConverter
         catch (InvalidDataException ex)
         {
             throw new InvalidOperationException(
-                $"Disk {diskNumber} has no MBR or GPT partition table to convert ({ex.Message}). Initialize it instead.", ex);
+                Loc.T("Disk {0} has no MBR or GPT partition table to convert ({1}). Initialize it instead.", diskNumber, ex.Message), ex);
         }
 
         byte[] converted = target == DiskPartitionStyle.GPT
@@ -135,12 +136,11 @@ public sealed class PhysicalLayoutConverter : ILayoutConverter
             {
                 // Fail closed: if we cannot tell where Windows lives, no partition table gets rewritten.
                 throw new InvalidOperationException(
-                    $"Could not find out which disk holds {what} ({letter}:): {ex.Message}. Nothing was changed.", ex);
+                    Loc.T("Could not find out which disk holds {0} ({1}:): {2}. Nothing was changed.", what, letter, ex.Message), ex);
             }
             if (disks.Contains(diskNumber))
                 throw new InvalidOperationException(
-                    $"Disk {diskNumber} holds {what} ({letter}:). Its boot method depends on the partition style, so it is not converted here: " +
-                    "use Microsoft's mbr2gpt.exe for the disk Windows boots from. Nothing was changed.");
+                    Loc.T("Disk {0} holds {1} ({2}:). Its boot method depends on the partition style, so it is not converted here: use Microsoft's mbr2gpt.exe for the disk Windows boots from. Nothing was changed.", diskNumber, what, letter));
         }
     }
 
@@ -153,12 +153,12 @@ public sealed class PhysicalLayoutConverter : ILayoutConverter
             var extents = ReadVolumeExtents(volume, $"{letter}:");
             if (extents.Count != 1 || extents[0].Disk != diskNumber || extents[0].Start != mount.Offset)
                 throw new InvalidOperationException(
-                    $"{letter}: is not the partition that was selected (the disks changed). Refresh and queue the conversion again.");
+                    Loc.T("{0}: is not the partition that was selected (the disks changed). Refresh and queue the conversion again.", letter));
             if (!Control(volume, FsctlLockVolume))
                 throw new InvalidOperationException(
-                    $"Could not lock {letter}: — something is using it. Close every program using the drive and try again.");
+                    Loc.T("Could not lock {0}: — something is using it. Close every program using the drive and try again.", letter));
             if (!Control(volume, FsctlDismountVolume))
-                throw new InvalidOperationException($"Could not dismount {letter}:.");
+                throw new InvalidOperationException(Loc.T("Could not dismount {0}:.", letter));
             return volume;
         }
         catch
@@ -184,7 +184,7 @@ public sealed class PhysicalLayoutConverter : ILayoutConverter
             while (total < data.Length)
             {
                 int n = RandomAccess.Read(disk, data.AsSpan(total), offset + total);
-                if (n == 0) throw new IOException("Unexpected end of the disk while saving the partition table.");
+                if (n == 0) throw new IOException(Loc.T("Unexpected end of the disk while saving the partition table."));
                 total += n;
             }
         }
@@ -200,8 +200,8 @@ public sealed class PhysicalLayoutConverter : ILayoutConverter
         catch (Win32Exception ex)
         {
             throw new InvalidOperationException(ex.NativeErrorCode == ErrorAccessDenied
-                ? PhysicalDiskMover.WriteBlockedMessage("queue the conversion again", '?')
-                : $"Windows refused to start the new partition table ({ex.Message}). Your files were not touched.", ex);
+                ? PhysicalDiskMover.WriteBlockedMessage(Loc.T("queue the conversion again"), '?')
+                : Loc.T("Windows refused to start the new partition table ({0}). Your files were not touched.", ex.Message), ex);
         }
 
         try
@@ -221,11 +221,9 @@ public sealed class PhysicalLayoutConverter : ILayoutConverter
             catch (Exception restoreError)
             {
                 throw new IOException(
-                    $"The new partition table could not be written ({ex.Message}) and the original could not be put back " +
-                    $"({restoreError.Message}). Your files were not touched: use Recover partitions on disk {diskNumber} " +
-                    "to bring the partitions back.", ex);
+                    Loc.T("The new partition table could not be written ({0}) and the original could not be put back ({1}). Your files were not touched: use Recover partitions on disk {2} to bring the partitions back.", ex.Message, restoreError.Message, diskNumber), ex);
             }
-            throw new IOException($"The new partition table could not be written ({ex.Message}). The original one was put back.", ex);
+            throw new IOException(Loc.T("The new partition table could not be written ({0}). The original one was put back.", ex.Message), ex);
         }
     }
 
@@ -245,14 +243,13 @@ public sealed class PhysicalLayoutConverter : ILayoutConverter
         }
         catch (InvalidDataException ex)
         {
-            throw new IOException($"The partition table could not be read back after the conversion ({ex.Message}).", ex);
+            throw new IOException(Loc.T("The partition table could not be read back after the conversion ({0}).", ex.Message), ex);
         }
 
         static IEnumerable<(long, long)> Spans(DriveLayout layout) => layout.Partitions.Select(p => (p.Offset, p.Length)).Order();
         if (after.IsGpt != (target == DiskPartitionStyle.GPT) || !Spans(after).SequenceEqual(Spans(plan.Expected)))
             throw new IOException(
-                "The partition table read back does not match the one that was written. Do not use the disk yet: refresh the " +
-                "list and check that every partition is there; Recover partitions can bring back any that is missing.");
+                Loc.T("The partition table read back does not match the one that was written. Do not use the disk yet: refresh the list and check that every partition is there; Recover partitions can bring back any that is missing."));
     }
 
     /// <summary>

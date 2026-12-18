@@ -1,4 +1,5 @@
 using System.Management;
+using FreePartition.Core.Localization;
 
 namespace FreePartition.Core.Disks;
 
@@ -35,9 +36,9 @@ public static class DiskHealthService
             if (IsVirtual(pnp, info?.BusType))
             {
                 result.Add(new DiskHealth(index, model, HealthLevel.Unknown,
-                    "This is a virtual disk (VHD/VHDX): it has no S.M.A.R.T. data. Check the disk that stores the file instead.",
+                    Loc.T("This is a virtual disk (VHD/VHDX): it has no S.M.A.R.T. data. Check the disk that stores the file instead."),
                     info?.HealthStatus, null, null, null, null, [], [],
-                    SmartUnavailable: "S.M.A.R.T. data is not available: this is a virtual disk."));
+                    SmartUnavailable: Loc.T("S.M.A.R.T. data is not available: this is a virtual disk.")));
                 continue;
             }
 
@@ -62,9 +63,8 @@ public static class DiskHealthService
             var (level, summary) = SmartParser.Evaluate(info?.HealthStatus, predictFailure, temperature, wear, attributes, nvme);
             string? unavailable = attributes.Count > 0 || nvme is not null
                 ? null
-                : "Could not read the S.M.A.R.T. data of this drive. The drive, its USB bridge or its RAID "
-                  + "controller may not expose it, or the app is not running as administrator."
-                  + (info?.HealthStatus is null ? "" : " Only the overall status reported by Windows is shown.");
+                : Loc.T("Could not read the S.M.A.R.T. data of this drive. The drive, its USB bridge or its RAID controller may not expose it, or the app is not running as administrator.")
+                  + (info?.HealthStatus is null ? "" : " " + Loc.T("Only the overall status reported by Windows is shown."));
             result.Add(new DiskHealth(index, model, level, summary, info?.HealthStatus, predictFailure,
                 temperature, hours, wear, attributes, nvme is null ? [] : NvmeDetails(nvme), unavailable));
         }
@@ -78,15 +78,15 @@ public static class DiskHealthService
 
     private static List<KeyValuePair<string, string>> NvmeDetails(NvmeHealth n) =>
     [
-        new("Critical warning", n.CriticalWarning == 0 ? "None" : $"0x{n.CriticalWarning:X2}"),
-        new("Available spare", $"{n.AvailableSparePercent}% (threshold {n.SpareThresholdPercent}%)"),
-        new("Percentage used", $"{n.PercentageUsed}%"),
-        new("Data read", $"{NvmeHealth.UnitsToTerabytes(n.DataUnitsRead):N2} TB"),
-        new("Data written", $"{NvmeHealth.UnitsToTerabytes(n.DataUnitsWritten):N2} TB"),
-        new("Power cycles", n.PowerCycles.ToString()),
-        new("Power-on hours", n.PowerOnHours.ToString()),
-        new("Unsafe shutdowns", n.UnsafeShutdowns.ToString()),
-        new("Media errors", n.MediaErrors.ToString()),
+        new(Loc.T("Critical warning"), n.CriticalWarning == 0 ? Loc.T("None") : $"0x{n.CriticalWarning:X2}"),
+        new(Loc.T("Available spare"), Loc.T("{0}% (threshold {1}%)", n.AvailableSparePercent, n.SpareThresholdPercent)),
+        new(Loc.T("Percentage used"), $"{n.PercentageUsed}%"),
+        new(Loc.T("Data read"), $"{NvmeHealth.UnitsToTerabytes(n.DataUnitsRead):N2} TB"),
+        new(Loc.T("Data written"), $"{NvmeHealth.UnitsToTerabytes(n.DataUnitsWritten):N2} TB"),
+        new(Loc.T("Power cycles"), n.PowerCycles.ToString()),
+        new(Loc.T("Power-on hours"), n.PowerOnHours.ToString()),
+        new(Loc.T("Unsafe shutdowns"), n.UnsafeShutdowns.ToString()),
+        new(Loc.T("Media errors"), n.MediaErrors.ToString()),
     ];
 
     private sealed record Counters(int? Temperature, long? PowerOnHours, int? Wear);
