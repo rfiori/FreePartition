@@ -155,7 +155,10 @@ try {
         'WinPE-PowerShell',     # the app runs its disk operations through powershell.exe
         'WinPE-StorageWMI',     # MSFT_Disk / MSFT_Partition (Get-Partition, Resize-Partition ...)
         'WinPE-DismCmdlets',
-        'WinPE-FontSupport-WinRE'   # fonts for the WPF interface
+        'WinPE-FontSupport-WinRE',  # fonts for the WPF interface
+        'WinPE-FontSupport-ZH-CN',  # CJK fonts: Chinese (Simplified) translation
+        'WinPE-FontSupport-JA-JP',  # CJK fonts: Japanese
+        'WinPE-FontSupport-KO-KR'   # CJK fonts: Korean
     )
     foreach ($name in $packages) {
         Write-Step "Adding package $name"
