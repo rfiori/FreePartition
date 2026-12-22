@@ -51,13 +51,18 @@ Requires Windows 10 / 11 (64-bit). To copy Windows to another disk you also need
 <table>
   <tr>
     <td><img src="docs/screenshots/create_partition.webp" alt="FreePartition Create Partition" width="100%"></td>
-    <td><img src="docs/screenshots/move_partition.webp" alt="FreePartition Move Partition" width="100%"></td>
+    <td><img src="docs/screenshots/split_partition.webp" alt="FreePartition Move/Split Partition" width="100%"></td>
     <td><img src="docs/screenshots/resize_partition.webp" alt="FreePartition Resize Partition" width="100%"></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/split_partiion.webp" alt="FreePartition Split Partition" width="100%"></td>
-    <td><img src="docs/screenshots/recover_delete_files.webp" alt="FreePartition Recover Delete files" width="100%"></td>
+    <td><img src="docs/screenshots/cluster_map.webp" alt="FreePartition Cluster Map" width="100%"></td>
+    <td><img src="docs/screenshots/recover_delete_files.webp" alt="FreePartition Recover Deleted Files" width="100%"></td>
+    <td><img src="docs/screenshots/recover_delete_files_thumbnails.webp" alt="FreePartition File Thumbnails" width="100%"></td>
+  </tr>
+  <tr>
     <td><img src="docs/screenshots/disk_health.webp" alt="FreePartition Disk Health" width="100%"></td>
+    <td><img src="docs/screenshots/clone_windows.webp" alt="FreePartition Clone Windows" width="100%"></td>
+    <td><img src="docs/screenshots/wipe_free_space.webp" alt="FreePartition Wipe Free Space" width="100%"></td>
   </tr>
 </table>
 
